@@ -1,0 +1,54 @@
+# Project handoff: GA digit prediction
+
+Research project by Sunday Mba (MSc AI & Robotics). Question: can an evolutionary algorithm
+predict whether digit 0 appears in the next 15-digit batch of the Deriv Volatility 100 (R_100)
+tick stream, using only the digit that follows each 4? Design doc (source of truth for the
+method): https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX
+
+## Working rules
+- Each stage lives on its own branch, branched from the previous stage. Do not merge into main
+  unless Sunday asks.
+- Every commit is small and clearly written: `type(scope): summary`, then a short body saying
+  what and why (types used: chore, feat, test, docs).
+- Python 3.10+, standard library plus `websockets` and `pytest`. Run `python -m pytest` before
+  every commit.
+- Data files in `data/raw` and `data/processed` stay out of git.
+- This is research. No live trading and no real-money use of any rule.
+
+## Experiment facts
+- Last digit: Deriv sends prices as JSON numbers, so 1234.50 arrives as 1234.5. Always pad to
+  the pip size (2 for R_100) before taking the last digit, or 0 never appears.
+- Dataset 1: every 4 is a barrier; the very next digit is stored (a stored 4 is also a barrier).
+  Stored digits are cut into 15-digit batches in arrival order. FILO view = file read bottom-up.
+- Label: y = 0 if the batch contains a 0, y = 1 if it does not. If digits are random,
+  P(y = 1) = 0.9^15 ≈ 0.2059.
+- Fitness: log-loss skill = 1 - (rule's mean log-loss / base-rate log-loss), minus 0.001 per
+  active condition. Base-rate log-loss on random data ≈ 0.508 nats. Clip p to [0.01, 0.99].
+  Track Brier skill score and ECE alongside; they are not used for selection.
+- Every feature uses only data before the target batch's first stored digit.
+
+## Stages
+| Stage | Branch | Status |
+| --- | --- | --- |
+| 1 Data input and filtering | `stage-1-data-input` | Built and tested. Real fetch not yet run: Deriv is blocked from Claude's sandbox, so run `python -m ga_digits.fetch --count 300000` on Sunday's PC, then `python -m ga_digits.filter` |
+| 2 Features | `stage-2-features` | Built and tested (23 tests). Run `python -m ga_digits.samples` after stage 1 |
+| 3 Genetic algorithm | `stage-3-ga` (to create) | Next |
+
+## Open decisions from stage 2
+Look-alike features on test data (correlation > 0.9): `gap_last0` ~ `dry_streak` (0.92);
+`ema_spread` ~ `ema_zero_a3` (0.94) and `ema_zero_a5` (0.95). Suggested: keep `gap_last0`,
+drop `dry_streak`; keep `ema_spread`, limit running-score speeds to 0.05, 0.1, 0.2.
+Confirm with Sunday, and recheck on the real data.
+
+## Stage 3 plan (from the design doc)
+- Experiment A: genome = [feature, parameter, operator (<= or >=), threshold, p_true, p_false].
+- Experiment B: 3 condition slots, each [switch on/off, feature, parameter, operator, threshold],
+  plus combine (AND/OR), p_true, p_false. If all switches go off, turn one back on at random.
+- Threshold ranges per feature: derive from the training rows (e.g. 1st to 99th percentile).
+- Population 100; up to 200 generations, stop after 30 with no validation improvement;
+  tournament of 3; crossover 80% (uniform, gene by gene); mutation 10% per gene; elitism 2.
+- Breed on train, pick the winner on validation, score once on test.
+- 10 runs per experiment with different seeds, plus the same runs on known-random ticks
+  (Python `secrets`) to get the noise floor. A result counts only if test skill beats the
+  95th percentile of the null runs.
+- Log every winning genome, its features, and train/validation/test skill, Brier skill, ECE.
