@@ -9,6 +9,7 @@ Each stage of the work lives on its own branch:
 | --- | --- | --- |
 | 1 | `stage-1-data-input` | Fetches R_100 tick history, extracts the true last digit, builds Dataset 1 |
 | 2 | `stage-2-features` | Turns Dataset 1 into one row of features per prediction, with labels and splits |
+| 3 | `stage-3-ga` | Evolves prediction rules and tests them against a known-random noise floor |
 
 ## Setup
 
@@ -90,3 +91,23 @@ the label `y` (1 = no 0 in the batch) and a `split` column (60% train, 20% valid
 Every feature uses only data from before the target batch's first stored digit. Samples start
 once 4 earlier batches and 1,000 raw ticks exist. The run also prints feature pairs that move
 together (correlation above 0.9 on training rows); keep one of each pair.
+
+## Stage 3: genetic algorithm
+
+Run after Stage 2:
+
+```
+python -m ga_digits.ga
+```
+
+It evolves rules of the form IF condition THEN p(no 0 in next batch) = p_true ELSE p_false:
+
+- Experiment A: one condition, such as `gap_last0 >= 12`.
+- Experiment B: up to three conditions joined by AND or OR.
+
+Rules breed on the training rows and the winner is picked on the validation rows; the test rows
+score it once. Fitness is log-loss skill against the random base rate (0.2059): above 0 beats
+knowing the base rate. Each experiment runs 10 times with different seeds, then 10 more times on
+known-random ticks to measure the skill luck alone produces. A real result counts only if its
+test skill beats the 95th percentile of those random runs. Every winning rule is saved to
+`data/processed/ga_runs.csv`. Settings are in `ga_digits/config.py`.

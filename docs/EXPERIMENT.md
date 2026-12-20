@@ -308,7 +308,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 | 0 Setup | `main` | Done |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested; first real fetch run, but Deriv's public endpoint keeps only about 24 hours (43,326 ticks) |
 | 2 Features | `stage-2-features` | Built and tested; latest real run gives 289 samples (58 test rows), too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` | Not started |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested; first run on 289 samples: no edge |
 
 ### Stage 0: setup (`main`)
 
@@ -346,12 +346,21 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 13. `chore(data): track raw tick snapshots in git`: stage 1 commit 12, cherry-picked.
 14. `docs: document write-once raw snapshots on stage 2`.
 
+### Stage 3: genetic algorithm (`stage-3-ga`)
+
+1. `feat(ga): add log-loss skill, Brier skill and ECE scoring`: fitness is log-loss skill against the random base rate 0.2059; p clipped to [0.01, 0.99].
+2. `feat(ga): add genomes for experiments A and B`: A is one condition; B is three switchable slots joined by AND or OR. Parameter and threshold genes are numbers in [0, 1] mapped onto the current feature's settings and its 1st to 99th percentile training range.
+3. `feat(ga): add the evolution loop with validation-based early stopping`: population 100, up to 200 generations, stop after 30 without validation improvement, tournament of 3, crossover 80%, mutation 10% per gene, elitism 2, 0.001 per active condition.
+4. `feat(ga): run both experiments on real data and known-random ticks`: `python -m ga_digits.ga`, 10 seeds each, random runs on fresh `secrets` digit streams of the same length; noise floor = 95th percentile of random test skill; results in `data/processed/ga_runs.csv`. 56 tests in total.
+5. `docs: document stage 3 and the first GA run`.
+
 ## Findings
 
 Record every run here, newest first. A result counts only if its test skill beats the 95th percentile of the null runs.
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Stage 3 first GA run: A and B, 10 seeds each, plus 10 random runs each | 289 real samples (train 173, validation 58, test 58) from 2 snapshots; random runs on 44,613 known-random ticks each | No edge. Real runs above the noise floor: A 0 of 10 (floor +0.064), B 0 of 10 (floor +0.017). Mean test log-loss skill real A -0.014, B -0.074 (random A -0.088, B -0.143). Mean test Brier skill real A -0.010, B -0.051; mean test ECE A 0.092, B 0.119 | The "no edge" pattern: chosen features change from run to run (ema_spread most often: 2 of 10 in A, 4 of 10 in B), the noise feature was picked in 3 real runs, and B mostly kept one condition. 58 test rows can only rule out a large edge; rerun as snapshots add data |
 | 2026-12-20 | Stage 2 run on merged snapshots | 44,613 real ticks from 2 snapshots | 289 samples (train 173, validation 58, test 58); y = 1 in 20.4% (expected 20.6%) | Same look-alike pairs: zero_rate_k3 ~ zero_rate_k4 (0.90); gap_last0 ~ dry_streak (0.93); ema_spread ~ ema_zero_a2 (0.92), ~ ema_zero_a3 (0.98), ~ ema_zero_a5 (0.97) |
 | 2026-12-20 | Stage 1 second snapshot and merge | 2 real snapshots (43,326 + 43,201 ticks, overlapping by about 23 hours) | All shared ticks agree; merged stream 44,613 ticks over 24.8 hours; 0 share 9.70%, chi-square 14.04 (uniform at 5%) | First test of write-once snapshots on real data |
 | 2026-12-20 | Stage 2 first real run | Samples from the 43,326 real ticks above | 279 samples (train 167, validation 56, test 56); y = 1 in 20.1% (expected 20.6%) | Look-alikes above 0.9 on training rows: zero_rate_k3 ~ zero_rate_k4 (0.91, new); gap_last0 ~ dry_streak (0.93); ema_spread ~ ema_zero_a2 (0.92), ~ ema_zero_a3 (0.98), ~ ema_zero_a5 (0.97). Too few rows to settle feature choices |
@@ -362,6 +371,6 @@ Record every run here, newest first. A result counts only if its test skill beat
 ### Open decisions
 
 - How to reach 300,000 ticks: Deriv's public endpoint keeps only about 24 hours (about 43,000 ticks, about 280 samples). Chosen: run `python -m ga_digits.fetch` at least once every 24 hours for about 7 days; each run adds a write-once snapshot to `data/raw` (kept in git). After a missed day, `filter` uses only the snapshots after the gap.
-- Drop `dry_streak` (keep `gap_last0`)? Limit running-score speeds to 0.05, 0.1, 0.2 (keep `ema_spread`)? Recheck on real data first.
+- Decided 2026-12-20: the GA keeps all 17 features, look-alikes included (`dry_streak` and every running-score speed stay).
 - Clip p to [0.01, 0.99] everywhere: the fitness section still says [0.001, 0.999].
 

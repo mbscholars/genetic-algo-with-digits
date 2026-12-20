@@ -36,7 +36,7 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
 | --- | --- | --- |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. Run `python -m ga_digits.fetch` at least once every 24 hours (about 7 days to 300,000 ticks); each run adds a snapshot to `data/raw` |
 | 2 Features | `stage-2-features` | Built and tested (32 tests). Latest real run: 289 samples (58 test rows) from 2 snapshots, too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` (to create) | Next |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested (56 tests). Run `python -m ga_digits.ga` after samples. First run (289 samples): no edge, 0 of 10 runs above the noise floor in A and B |
 
 ## Open decisions from stage 2
 Look-alike features on test data (correlation > 0.9): `gap_last0` ~ `dry_streak` (0.92);
@@ -44,7 +44,7 @@ Look-alike features on test data (correlation > 0.9): `gap_last0` ~ `dry_streak`
 drop `dry_streak`; keep `ema_spread`, limit running-score speeds to 0.05, 0.1, 0.2.
 First real data (279 samples, 2026-12-20) shows the same pairs, stronger: `gap_last0` ~ `dry_streak`
 (0.93); `ema_spread` ~ `ema_zero_a2` (0.92), `ema_zero_a3` (0.98), `ema_zero_a5` (0.97); and a new
-pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Confirm with Sunday, and recheck once there is more data.
+pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): the GA keeps all 17 features, look-alikes included.
 
 ## Stage 3 plan (from the design doc)
 - Experiment A: genome = [feature, parameter, operator (<= or >=), threshold, p_true, p_false].
