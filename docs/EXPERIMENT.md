@@ -328,6 +328,9 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 8. `docs: log the first real fetch and the endpoint change`.
 9. `feat(data): add --append to build tick history across days`: fetches back to the newest saved tick and merges by epoch; refuses if more than about 24 hours have passed, so the stream never has a hole. 17 tests in total.
 10. `docs: document daily appending`.
+11. `feat(data): keep each fetch as a write-once snapshot and merge them in filter`: replaces `--append`. Each fetch saves a new file in `data/raw`, never overwriting; `filter` merges all snapshots by epoch, stops if two disagree, and uses only the newest continuous stretch after a gap. 22 tests in total.
+12. `chore(data): track raw tick snapshots in git`: `data/raw` kept in git byte for byte; adds the first two real snapshots.
+13. `docs: document write-once raw snapshots`.
 
 ### Stage 2: features (`stage-2-features`)
 
@@ -342,13 +345,14 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Stage 1 second snapshot and merge | 2 real snapshots (43,326 + 43,201 ticks, overlapping by about 23 hours) | All shared ticks agree; merged stream 44,613 ticks over 24.8 hours; 0 share 9.70%, chi-square 14.04 (uniform at 5%) | First test of write-once snapshots on real data |
 | 2026-12-20 | Stage 1 first real fetch | 43,326 real R_100 ticks, about 24 hours (all the public endpoint keeps) | 0 share 9.70% of raw last digits, chi-square 13.65 (9 df, uniform at 5%); 4,301 stored digits, 0 share 9.93%, chi-square 2.75; 286 batches, y = 1 in 19.9% (expected 20.6%) | Old endpoint down; run with the new endpoint set at runtime, before the config fix. Only about 14% of the 300,000-tick target |
 | 2026-12-20 | Stage 2 dry run | 300,000 generated random ticks | 1,992 samples; y = 1 in 21.7% (expected 20.6%) | Look-alikes above 0.9: gap_last0 ~ dry_streak (0.92); ema_spread ~ ema_zero_a3 (0.94), ~ ema_zero_a5 (0.95) |
 | 2026-12-20 | Stage 1 dry run | 300,000 generated random ticks | 0 share 9.9% of raw last digits; chi-square 8.67 (uniform) | Confirms trailing-zero fix and filter on known data; real R_100 fetch still to run |
 
 ### Open decisions
 
-- How to reach 300,000 ticks: Deriv's public endpoint keeps only about 24 hours (about 43,000 ticks, about 280 samples). Chosen: run `python -m ga_digits.fetch --append` at least once every 24 hours for about 7 days. Missing a day means starting a new file.
+- How to reach 300,000 ticks: Deriv's public endpoint keeps only about 24 hours (about 43,000 ticks, about 280 samples). Chosen: run `python -m ga_digits.fetch` at least once every 24 hours for about 7 days; each run adds a write-once snapshot to `data/raw` (kept in git). After a missed day, `filter` uses only the snapshots after the gap.
 - Drop `dry_streak` (keep `gap_last0`)? Limit running-score speeds to 0.05, 0.1, 0.2 (keep `ema_spread`)? Recheck on real data first.
 - Clip p to [0.01, 0.99] everywhere: the fitness section still says [0.001, 0.999].
 
