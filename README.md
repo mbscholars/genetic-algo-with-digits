@@ -131,3 +131,15 @@ window slides forward 40 and a fresh rule is bred. Following each window's GO si
 pooled GO calls, compared with chance and with the same walk-forward on known-random digits.
 Results go to `data/processed/ga_walk_forward.csv`. It needs at least 200 samples, and gains a
 window for every 40 more.
+
+Experiment D combines weak signals by vote:
+
+```
+python -m ga_digits.ga --combine
+python -m ga_digits.ga --combine --walk-forward
+```
+
+It breeds a pool of 10 GO/HOLD rules. On each batch every rule whose conditions hold votes for its
+bet (+1 for no 0, -1 for a 0). A net vote of 3 or more is a strong GO, 1 or 2 a weak GO, 0 a HOLD.
+Each level is judged on its own GO calls, two-sided, against the same pipeline on random digits.
+Results go to `data/processed/ga_combined.csv`.

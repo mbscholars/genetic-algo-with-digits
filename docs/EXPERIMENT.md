@@ -282,6 +282,16 @@ after; the window then slides forward by 40. If an edge comes and goes, rules br
 should beat chance in the window that follows more often than the same walk-forward does on
 known-random digits.
 
+### Experiment D: weak signals combined by vote (added in stage 3)
+
+No single signal has to be right. D breeds a pool of 10 GO/HOLD rules (experiment C, one seed
+each). On every batch, each rule whose conditions hold votes for its bet: +1 for "no 0", -1 for
+"a 0". A net vote of 3 or more is a **strong GO**, 1 or 2 a **weak GO**, 0 a **HOLD**. Each level
+is scored on its own GO calls against chance, two-sided, against the same pipeline on
+known-random digits, on the fixed split and walk-forward (a fresh pool in every window). If
+stacking works, strong GO should stray from chance further than weak GO, and further than random
+digits allow.
+
 ### Shared settings
 
 | Setting | Value | Why |
@@ -338,7 +348,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 | 0 Setup | `main` | Done |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested; first real fetch run, but Deriv's public endpoint keeps only about 24 hours (43,326 ticks) |
 | 2 Features | `stage-2-features` | Built and tested; latest real run gives 289 samples (58 test rows), too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` | Built and tested, experiments A, B, C and walk-forward; no edge on 289 samples, weak walk-forward hints |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested, experiments A, B, C, D and walk-forward; on 289 samples only one time-specific swing, no consistent signal |
 
 ### Stage 0: setup (`main`)
 
@@ -391,6 +401,9 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 11. `docs: document experiment C and walk-forward`.
 12. `feat(ga): judge experiment C two-sided and measure consistency`: beyond the |z| noise floor either way counts; consistency across walk-forward windows. 69 tests in total.
 13. `docs: log the two-sided rerun of experiment C`.
+14. `feat(ga): add experiment D, weak GO signals combined by vote`: pool of 10 C rules; net vote 3+ strong GO, 1-2 weak GO, 0 HOLD.
+15. `feat(ga): run experiment D from the runner, fixed split and walk-forward`: `--combine`, with `--walk-forward`; results in `data/processed/ga_combined.csv`. 74 tests in total.
+16. `docs: document experiment D and its first runs`.
 
 ## Findings
 
@@ -398,6 +411,8 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Stage 3 experiment D walk-forward (pool of 10 per window), 10 seeds plus 10 random walks | 289 real samples, 3 windows | Nothing beyond the two-sided floor for strong GO (0 of 10; floor |z| 1.31); weak GO 1 of 10 below. Real strong GO pooled: 959 calls, 79.8% right vs 79.3% chance. Consistency: real 0%, random 20% | A clear time pattern in all 10 real walks: strong GO above chance in windows 0 and 1 (z +0.5 to +1.7) and below in window 2 (z -1.6 to -2.1), cancelling out when pooled. Strong GO fired on about 80% of test batches, nearly always betting "a 0", so it mostly tracks how many 0s each window had (window 2 is the late stretch with few 0s). Design issue: pool rules fire too broadly, so votes stack into a near-constant bet rather than rare agreement |
+| 2026-12-20 | Stage 3 experiment D fixed split, 10 seeds plus 10 random runs | 289 real samples (test 58) | Strong GO strayed further from chance than weak GO (average |z| 1.57 vs 0.62; random 0.91 vs 0.79), but always below chance: 4 of 10 beyond the floor |z| 1.60, all below; real strong GO pooled 69.6% right vs 79.3% chance. Weak GO: 0 of 10 beyond its floor | Stacking amplified the same single event as experiments C: betting "a 0" into the test block with few 0s (27.6% no-0 batches) |
 | 2026-12-20 | Stage 3 experiment C walk-forward, two-sided and consistency | Same 289 samples and 3 windows; 10 real walks, 10 random walks | Different, pooled: 2 of 10 real walks beyond the |z| floor 1.38 (both above chance: seeds 4 and 5, 32 of 36 right). Different, single windows: 5 of 30 beyond the |z| floor 1.68 (2 above, 3 below), against about 5% by luck. Consistent: real 20% of walks one-sided, random 30%: no more consistent than random | A time pattern: in 8 of 10 real walks windows 0 and 1 were above chance and window 2 (samples 240-279) below. That is the same late stretch with few 0s as on the fixed split, so it is one event seen through many seeds, not many signals. 3 windows cannot tell a short-lived edge from a random swing |
 | 2026-12-20 | Stage 3 experiment C fixed split, two-sided | Same 289 samples, 10 real runs, 10 random runs | 2 of 10 real runs beyond the |z| floor 1.64, both below chance (seeds 4 and 8: z -2.72, -2.50); 0 above | Both bet "a 0" into the test block with unusually few 0s (27.6% no-0 batches), the same single event as the one-sided run |
 | 2026-12-20 | Stage 3 experiment C walk-forward: 3 windows, 10 seeds, plus 10 random walks | 289 real samples (windows: train 120, validation 40, test 40); random walks on 44,613 known-random ticks each | Weak hints, not evidence. Pooled GO calls over the test windows: real walks above the noise floor (z +1.01) 2 of 10 (best: 32 of 36 right, 88.9% vs 74.5% chance, z +2.13); single windows above their floor (z +1.40) 4 of 30, against about 5% by luck | The 10 real seeds reuse the same 3 test windows of 40 samples, so they are not 10 independent tries; 10 random walks give only a rough floor. Window 2 failed in seed 1 (6 of 13 right). Rerun when more snapshots add windows |
