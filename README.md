@@ -108,7 +108,10 @@ It evolves rules of the form IF condition THEN p(no 0 in next batch) = p_true EL
 - Experiment C (GO/HOLD): up to three conditions; when they hold the rule says GO, betting the
   next batch has no 0 or has a 0 (the rule picks), otherwise HOLD. It is judged only on its GO
   calls: how often they are right against chance (20.6% for no 0, 79.4% for a 0), and it must
-  say GO on at least 20% of training batches.
+  say GO on at least 20% of training batches. A signal only has to differ from random, either
+  way: GO calls that are reliably wrong count too (bet the other way), so C is judged two-sided
+  against the random-digit floor, and walk-forward also checks whether windows stray from chance
+  consistently in one direction.
 
 Rules breed on the training rows and the winner is picked on the validation rows; the test rows
 score it once. Fitness is log-loss skill against the random base rate (0.2059): above 0 beats

@@ -270,6 +270,13 @@ number of calls, minus 0.1 per active condition. A rule must say GO on at least 
 batches. Because a search that picks its own moments always finds some that looked good by luck,
 the random-digit noise floor decides whether a GO rule counts.
 
+A signal only has to differ from random, in either direction, or be consistent: GO calls that are
+reliably wrong are as useful as reliably right ones (bet the other way), and a pattern that avoids
+something (such as 0s avoiding streaks) counts as much as one that forms it. So C is judged
+two-sided: a run counts if its test z-score is further from 0 than the 95th percentile of |z| on
+random digits. Walk-forward also scores consistency: whether a walk's windows all stray from chance
+the same way, compared with how often random digits do that.
+
 **Walk-forward:** a rule is bred on 120 samples, picked on the next 40 and judged on the 40 right
 after; the window then slides forward by 40. If an edge comes and goes, rules bred on recent data
 should beat chance in the window that follows more often than the same walk-forward does on
@@ -382,6 +389,8 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 9. `feat(ga): evolve experiment C on the z-score of its GO calls`: GO on at least 20% of training rows; 0.1 per active condition.
 10. `feat(ga): add experiment C and walk-forward windows to the runner`: `--walk-forward`; 67 tests in total.
 11. `docs: document experiment C and walk-forward`.
+12. `feat(ga): judge experiment C two-sided and measure consistency`: beyond the |z| noise floor either way counts; consistency across walk-forward windows. 69 tests in total.
+13. `docs: log the two-sided rerun of experiment C`.
 
 ## Findings
 
@@ -389,6 +398,8 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Stage 3 experiment C walk-forward, two-sided and consistency | Same 289 samples and 3 windows; 10 real walks, 10 random walks | Different, pooled: 2 of 10 real walks beyond the |z| floor 1.38 (both above chance: seeds 4 and 5, 32 of 36 right). Different, single windows: 5 of 30 beyond the |z| floor 1.68 (2 above, 3 below), against about 5% by luck. Consistent: real 20% of walks one-sided, random 30%: no more consistent than random | A time pattern: in 8 of 10 real walks windows 0 and 1 were above chance and window 2 (samples 240-279) below. That is the same late stretch with few 0s as on the fixed split, so it is one event seen through many seeds, not many signals. 3 windows cannot tell a short-lived edge from a random swing |
+| 2026-12-20 | Stage 3 experiment C fixed split, two-sided | Same 289 samples, 10 real runs, 10 random runs | 2 of 10 real runs beyond the |z| floor 1.64, both below chance (seeds 4 and 8: z -2.72, -2.50); 0 above | Both bet "a 0" into the test block with unusually few 0s (27.6% no-0 batches), the same single event as the one-sided run |
 | 2026-12-20 | Stage 3 experiment C walk-forward: 3 windows, 10 seeds, plus 10 random walks | 289 real samples (windows: train 120, validation 40, test 40); random walks on 44,613 known-random ticks each | Weak hints, not evidence. Pooled GO calls over the test windows: real walks above the noise floor (z +1.01) 2 of 10 (best: 32 of 36 right, 88.9% vs 74.5% chance, z +2.13); single windows above their floor (z +1.40) 4 of 30, against about 5% by luck | The 10 real seeds reuse the same 3 test windows of 40 samples, so they are not 10 independent tries; 10 random walks give only a rough floor. Window 2 failed in seed 1 (6 of 13 right). Rerun when more snapshots add windows |
 | 2026-12-20 | Stage 3 experiment C (GO/HOLD), fixed split, 10 seeds plus 10 random runs | 289 real samples (test 58), 19 features with zero_streak | No edge. Real runs above the noise floor (GO z +1.48): 0 of 10. Every real rule bet "a 0" and did worse than chance on test: 251 of 357 pooled GO calls right (70.3% vs 79.4%) | The test block had unusually few 0s: no-0 batches 27.6% in test against 15.5% in validation and 19.7% in training. A swing that size in 58 batches is within what random digits produce, and the rules bred on earlier rows did not see it coming |
 | 2026-12-20 | Stage 3 first GA run: A and B, 10 seeds each, plus 10 random runs each | 289 real samples (train 173, validation 58, test 58) from 2 snapshots; random runs on 44,613 known-random ticks each | No edge. Real runs above the noise floor: A 0 of 10 (floor +0.064), B 0 of 10 (floor +0.017). Mean test log-loss skill real A -0.014, B -0.074 (random A -0.088, B -0.143). Mean test Brier skill real A -0.010, B -0.051; mean test ECE A 0.092, B 0.119 | The "no edge" pattern: chosen features change from run to run (ema_spread most often: 2 of 10 in A, 4 of 10 in B), the noise feature was picked in 3 real runs, and B mostly kept one condition. 58 test rows can only rule out a large edge; rerun as snapshots add data |
