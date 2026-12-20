@@ -6,6 +6,7 @@ Run after filter and samples:
     python -m ga_digits.ga --walk-forward   # experiment C in sliding time windows
     python -m ga_digits.ga --combine        # experiment D: weak signals combined by vote
     python -m ga_digits.ga --combine --walk-forward
+    python -m ga_digits.ga --combine --test-after 295   # judge only batches after 295
 
 Fixed split: for each experiment it runs RUNS genetic algorithms with different seeds on the
 real samples (60/20/20 train / validation / test in time order), then the same runs on fresh
@@ -390,6 +391,44 @@ def combined_walk_forward(args, real, n_ticks):
     print(f"\nSaved {len(rows)} window results to {args.combined_out}")
 
 
+def label_holdout(samples, n_new: int, train: int = WALK_TRAIN, validation: int = WALK_VALIDATION):
+    """Breed and pick only on old batches; test only on the last n_new batches.
+
+    The last train + validation old batches are used (the walk-forward layout, where the
+    bounce-back lead first showed); every new batch is test. Nothing new is seen while the pool
+    is built.
+    """
+    old, new = samples[:-n_new], samples[-n_new:]
+    breed = old[-(train + validation):]
+    return ([dict(r, split="train") for r in breed[:train]]
+            + [dict(r, split="validation") for r in breed[train:]]
+            + [dict(r, split="test") for r in new])
+
+
+def combined_holdout(args, real, n_ticks):
+    n_new = sum(int(r["batch_id"]) > args.test_after for r in real)
+    if not n_new:
+        raise SystemExit(f"No batches after {args.test_after}; fetch new ticks first.")
+    print(f"Experiment D on new batches only: pools bred on the {WALK_TRAIN + WALK_VALIDATION} batches "
+          f"up to {args.test_after}, judged on the {n_new} batches after it.\n")
+    rows, summary = [], {"real": [], "random": []}
+    streak_lists = {"real": [], "random": []}
+    for data_name in ("real", "random"):
+        for seed in range(1, args.runs + 1):
+            samples = real if data_name == "real" else random_samples(n_ticks)
+            result = run_combined(label_holdout(samples, n_new), seed)
+            both = result["levels"] | result["streaks"]
+            summary[data_name].append(both)
+            streak_lists[data_name].append(tag_calls(result["streak_calls"], data_name, seed))
+            rows.append({"data": data_name, "seed": seed} | flatten(both)
+                        | {"pool": " || ".join(result["pool"])})
+            print(f"{data_name:<6} seed {seed:2d}: {describe_levels(both)}", flush=True)
+    write_results(rows, args.combined_out)
+    combined_summary(summary)
+    distinct_summary(streak_lists)
+    print(f"\nSaved {len(rows)} runs to {args.combined_out}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the stage 3 genetic algorithm experiments.")
     parser.add_argument("--samples", type=Path, default=SAMPLES_CSV)
@@ -402,6 +441,8 @@ def main() -> None:
     parser.add_argument("--walk-out", type=Path, default=WALK_CSV)
     parser.add_argument("--combine", action="store_true", help="experiment D: weak signals combined by vote")
     parser.add_argument("--combined-out", type=Path, default=COMBINED_CSV)
+    parser.add_argument("--test-after", type=int, help="with --combine: breed on batches up to this "
+                        "batch id, judge only the batches after it")
     args = parser.parse_args()
 
     real = read_samples(args.samples)
@@ -409,7 +450,9 @@ def main() -> None:
     counts = Counter(r["split"] for r in real)
     print(f"Real samples: {len(real):,} (train {counts['train']}, validation {counts['validation']}, "
           f"test {counts['test']}) | random runs use {n_ticks:,} known-random ticks each\n")
-    if args.combine and args.walk_forward:
+    if args.combine and args.test_after is not None:
+        combined_holdout(args, real, n_ticks)
+    elif args.combine and args.walk_forward:
         combined_walk_forward(args, real, n_ticks)
     elif args.combine:
         combined_fixed(args, real, n_ticks)

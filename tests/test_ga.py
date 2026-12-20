@@ -1,6 +1,6 @@
 import pytest
 
-from ga_digits.ga import percentile, random_samples, run_once
+from ga_digits.ga import label_holdout, percentile, random_samples, run_once
 
 
 def test_percentile_interpolates():
@@ -65,3 +65,13 @@ def test_consistency_measures_how_one_sided_windows_are():
     assert consistency([-1.2, -0.3, -2.0]) == 1.0     # all worse: just as consistent
     assert consistency([1.0, -1.0, 0.5]) == pytest.approx(1 / 3)
     assert consistency([]) == 0.0
+
+
+def test_label_holdout_tests_only_new_batches():
+    samples = [{"batch_id": i} for i in range(300)]
+    rows = label_holdout(samples, n_new=20, train=120, validation=40)
+    test = [r["batch_id"] for r in rows if r["split"] == "test"]
+    train = [r["batch_id"] for r in rows if r["split"] == "train"]
+    validation = [r["batch_id"] for r in rows if r["split"] == "validation"]
+    assert test == list(range(280, 300))
+    assert train == list(range(120, 240)) and validation == list(range(240, 280))
