@@ -1,0 +1,101 @@
+"""Fetch Volatility 100 (R_100) tick history from Deriv and store every tick with its true last digit.
+
+Run once from the project root to populate the experiment dataset:
+
+    python -m ga_digits.fetch --count 300000
+
+Deriv returns at most 5,000 ticks per request, so the fetcher walks backwards in time,
+page by page, until it has the requested number of ticks. Output is written oldest first.
+"""
+import argparse
+import asyncio
+import csv
+import json
+from pathlib import Path
+
+import websockets
+
+from .config import (
+    DEFAULT_PIP_SIZE,
+    DERIV_WS_URL,
+    HISTORY_PAGE_SIZE,
+    RAW_TICKS_CSV,
+    SYMBOL,
+)
+from .digits import format_quote, last_digit
+
+
+def build_request(symbol: str, count: int, end, req_id: int) -> dict:
+    """Build one ticks_history request ending at `end` ("latest" or an epoch)."""
+    return {
+        "ticks_history": symbol,
+        "end": end,
+        "count": count,
+        "style": "ticks",
+        "adjust_start_time": 1,
+        "req_id": req_id,
+    }
+
+
+def parse_history(message: dict):
+    """Return ([(epoch, price), ...], pip_size) from a ticks_history response."""
+    if "error" in message:
+        err = message["error"]
+        raise RuntimeError(f"Deriv API error {err.get('code')}: {err.get('message')}")
+    history = message["history"]
+    pip_size = int(message.get("pip_size", DEFAULT_PIP_SIZE))
+    page = [(int(t), p) for t, p in zip(history["times"], history["prices"])]
+    return page, pip_size
+
+
+async def fetch_ticks(target: int, symbol: str = SYMBOL, page_size: int = HISTORY_PAGE_SIZE,
+                      pause: float = 0.5):
+    """Fetch up to `target` most recent ticks. Returns [(epoch, price, pip_size)] oldest first."""
+    ticks = {}
+    end = "latest"
+    req_id = 1
+    async with websockets.connect(DERIV_WS_URL, ping_interval=20, max_size=2 ** 24) as ws:
+        while len(ticks) < target:
+            count = min(page_size, target - len(ticks))
+            await ws.send(json.dumps(build_request(symbol, count, end, req_id)))
+            while True:  # skip any message that is not the reply to this request
+                message = json.loads(await ws.recv())
+                if message.get("req_id") == req_id:
+                    break
+            page, pip_size = parse_history(message)
+            if not page:
+                print("No older ticks available; stopping early.")
+                break
+            for epoch, price in page:
+                ticks[epoch] = (price, pip_size)
+            oldest = min(epoch for epoch, _ in page)
+            end = oldest - 1
+            req_id += 1
+            print(f"Fetched {len(ticks):,} / {target:,} ticks (oldest epoch {oldest})", flush=True)
+            await asyncio.sleep(pause)
+    return [(epoch, *ticks[epoch]) for epoch in sorted(ticks)]
+
+
+def write_ticks(rows, path: Path) -> None:
+    """Write ticks to CSV with the displayed quote and its last digit."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["epoch", "quote", "last_digit", "pip_size"])
+        for epoch, price, pip_size in rows:
+            writer.writerow([epoch, format_quote(price, pip_size), last_digit(price, pip_size), pip_size])
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Fetch R_100 tick history from Deriv.")
+    parser.add_argument("--count", type=int, default=300_000, help="number of ticks to fetch")
+    parser.add_argument("--out", type=Path, default=RAW_TICKS_CSV, help="output CSV path")
+    args = parser.parse_args()
+
+    rows = asyncio.run(fetch_ticks(args.count))
+    write_ticks(rows, args.out)
+    print(f"Saved {len(rows):,} ticks to {args.out}")
+
+
+if __name__ == "__main__":
+    main()
