@@ -56,3 +56,11 @@ def test_experiment_c_finds_the_go_moments_and_respects_the_minimum_rate():
     assert "signal" in space.features(winner) and winner["direction"] == "no 0"
     test = scores(space, winner, data["test"])
     assert test["coverage"] >= 0.15 and test["hit_rate"] > 0.4 and test["z"] > 2
+
+
+def test_a_go_ceiling_keeps_rules_selective():
+    space, data = make("C", planted_samples())
+    space.go_max = 0.4
+    winner, _, _ = evolve(space, data, seed=4, population_size=40, max_generations=40)
+    coverage = scores(space, winner, data["train"])["coverage"]
+    assert 0.2 <= coverage <= 0.4

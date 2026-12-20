@@ -12,7 +12,8 @@ Each generation:
 Experiment C (GO/HOLD) uses a different fitness: the z-score of its GO calls (how far the GO
 hit rate beats chance, weighed by the number of calls) minus GO_CONDITION_PENALTY per active
 condition. A rule that says GO on less than MIN_GO_RATE of the rows scores far below any other,
-so evolution pushes it back up to the minimum.
+so evolution pushes it back up to the minimum. A space may also set go_max (experiment D's pool
+uses POOL_MAX_GO_RATE): a rule that says GO more often scores far below, pushing it back down.
 
 Test rows are never seen here; the runner scores the winner on them once.
 """
@@ -42,6 +43,9 @@ def fitness(space, genome, rows) -> float:
         s = selective_scores(space.fires(genome, rows), rows["y"], genome["direction"])
         if s["coverage"] < MIN_GO_RATE:
             return -100 + s["coverage"]  # too rare: climb back towards the minimum GO rate
+        go_max = getattr(space, "go_max", 1.0)
+        if s["coverage"] > go_max:
+            return -100 - s["coverage"]  # too broad: climb back down towards the maximum
         return s["z"] - GO_CONDITION_PENALTY * len(space.active(genome))
     ps = space.predict(genome, rows)
     return log_loss_skill(ps, rows["y"]) - CONDITION_PENALTY * len(space.active(genome))

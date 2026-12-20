@@ -2,7 +2,8 @@
 
 No single signal has to be right; it only has to differ a little from random. D breeds a pool of
 POOL_SIZE GO/HOLD rules (experiment C, one seed each) on the training rows, each picked on the
-validation rows. On every batch, each rule whose conditions hold votes for its bet: +1 for
+validation rows. Each pool rule must be selective: GO on MIN_GO_RATE to POOL_MAX_GO_RATE of the
+training rows. On every batch, each rule whose conditions hold votes for its bet: +1 for
 "no 0", -1 for "a 0". The net vote gives the call:
 
 - strong GO: net vote of STRONG_VOTES or more in one direction (several signals agree)
@@ -15,7 +16,7 @@ in either direction, compared with the same pipeline on known-random digits.
 """
 import math
 
-from .config import POOL_SIZE, STRONG_VOTES
+from .config import POOL_MAX_GO_RATE, POOL_SIZE, STRONG_VOTES
 from .evolve import evolve, split_columns
 from .genome import Space, feature_menu, threshold_ranges
 from .samples import feature_names
@@ -33,8 +34,14 @@ def prepare(samples, experiment: str):
     return space, data
 
 
-def build_pool(space, data, seed: int, size: int = POOL_SIZE, **evolve_options):
-    """size GO/HOLD rules, each from its own GA run (seeds seed*1000+1 to seed*1000+size)."""
+def build_pool(space, data, seed: int, size: int = POOL_SIZE, go_max: float = POOL_MAX_GO_RATE,
+               **evolve_options):
+    """size GO/HOLD rules, each from its own GA run (seeds seed*1000+1 to seed*1000+size).
+
+    Each rule must say GO on at most go_max of the training rows, so the rules stay selective and
+    a strong GO means several of them agreeing at the same moment.
+    """
+    space.go_max = go_max
     return [evolve(space, data, seed * 1000 + i, **evolve_options)[0] for i in range(1, size + 1)]
 
 

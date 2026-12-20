@@ -52,3 +52,6 @@ WALK_TEST = 40             # samples right after that, used to judge it; windows
 # Experiment D: weak GO signals combined by vote
 POOL_SIZE = 10             # GO/HOLD rules (experiment C, one seed each) in the pool
 STRONG_VOTES = 3           # net vote that makes a strong GO; 1 to STRONG_VOTES - 1 is a weak GO
+POOL_MAX_GO_RATE = 0.4     # pool rules may say GO on at most this share of training batches,
+                           # so a strong GO means rare agreement, not a near-constant bet
+STREAK_K = 2               # back-to-back check: strong GOs right (or wrong) in a row before the next
