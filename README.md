@@ -8,6 +8,7 @@ Each stage of the work lives on its own branch:
 | Stage | Branch | What it does |
 | --- | --- | --- |
 | 1 | `stage-1-data-input` | Fetches R_100 tick history, extracts the true last digit, builds Dataset 1 |
+| 2 | `stage-2-features` | Turns Dataset 1 into one row of features per prediction, with labels and splits |
 
 ## Setup
 
@@ -47,3 +48,32 @@ digits are not equally common at the 5% level).
 Files keep arrival order, oldest first. The FILO stack view is the file read from the bottom up.
 
 The data files stay out of git. Live data for testing comes in a later stage.
+
+## Stage 2: features
+
+Run after Stage 1:
+
+```
+python -m ga_digits.samples
+```
+
+It writes `data/processed/dataset1_samples.csv`: one row per target batch with 17 features,
+the label `y` (1 = no 0 in the batch) and a `split` column (60% train, 20% validation,
+20% test, in time order).
+
+| Feature | What it measures |
+| --- | --- |
+| `zero_rate_k1`..`k4` | Share of 0s in the last 1 to 4 stored batches |
+| `zero_z_raw_W` | How unusual the share of 0s is in the last 1,000 raw ticks (z-score; 0 = normal 10%) |
+| `gap_last0` | Stored digits since the last 0 |
+| `dry_streak` | Batches in a row without a 0 |
+| `ema_zero_a05`..`a5` | Running score of batches with a 0, at speeds 0.05 to 0.5 (the genome picks one) |
+| `ema_spread` | Fast running score (0.3) minus slow one (0.05) |
+| `four_rate_raw_W` | Share of 4s in the last 1,000 raw ticks |
+| `four_chain` | Stored 4s in a row just before the batch |
+| `after4_vs_raw` | Share of 0s in stored digits minus share in raw ticks, last 1,000 ticks |
+| `noise` | Random control; if the algorithm picks it, it is fitting luck |
+
+Every feature uses only data from before the target batch's first stored digit. Samples start
+once 4 earlier batches and 1,000 raw ticks exist. The run also prints feature pairs that move
+together (correlation above 0.9 on training rows); keep one of each pair.
