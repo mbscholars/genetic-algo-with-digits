@@ -19,6 +19,13 @@ GO calls over all test windows, scored against chance and against the same walk-
 known-random digits. If an edge comes and goes, some windows should beat chance more often than
 random digits allow.
 
+For experiment C a signal only has to differ from random, in either direction: a rule whose GO
+calls are reliably wrong is as useful as one that is reliably right (bet the other way). So C is
+judged two-sided: a run counts if its test z-score is further from 0 than the 95th percentile of
+|z| on random digits, and the report says whether it lies above or below chance. Walk-forward
+also measures consistency: whether a walk's windows all stray from chance the same way, compared
+with how often that happens on random digits.
+
 Results are saved to data/processed/ga_runs.csv or ga_walk_forward.csv. Test rows are scored
 once, after a run has picked its winner.
 """
@@ -113,6 +120,25 @@ def pooled(results):
             "expected_rate": expected / calls if calls else float("nan"), "z": z}
 
 
+def beyond_floor(real_values, random_values, q: float = 0.95):
+    """Two-sided noise floor: the q-percentile of |value| on random data.
+
+    Returns (floor, real values above +floor, real values below -floor).
+    """
+    floor = percentile([abs(v) for v in random_values], q)
+    return floor, sum(v > floor for v in real_values), sum(v < -floor for v in real_values)
+
+
+def consistency(zs) -> float:
+    """How one-sided a walk's windows are: |sum of signs of z| / windows.
+
+    1 means every window strayed from chance the same way (all better or all worse);
+    near 0 means mixed. Windows with no GO calls count as 0.
+    """
+    signs = [(z > 0) - (z < 0) for z in zs]
+    return abs(sum(signs)) / len(signs) if signs else 0.0
+
+
 def walk_forward(samples, seed: int):
     """Experiment C in every window of samples; returns one result per window."""
     results = []
@@ -157,14 +183,20 @@ def fixed_split(args, real, n_ticks):
     for experiment in args.experiments:
         real_runs = [r for r in rows if r["experiment"] == experiment and r["data"] == "real"]
         null_runs = [r for r in rows if r["experiment"] == experiment and r["data"] == "random"]
-        floor = percentile([floor_score(r) for r in null_runs], 0.95)
-        beat = sum(floor_score(r) > floor for r in real_runs)
         unit = "GO z-score" if experiment == "C" else "log-loss skill"
         mean = lambda runs: sum(floor_score(r) for r in runs) / len(runs)
         top = Counter(f for r in real_runs for f in r["features"].split()).most_common(3)
+        if experiment == "C":  # two-sided: far from chance either way is a signal
+            floor, above, below = beyond_floor([floor_score(r) for r in real_runs],
+                                               [floor_score(r) for r in null_runs])
+            verdict = (f"noise floor |z| {floor:.2f} | real runs beyond it: {above} above chance, "
+                       f"{below} below chance, of {len(real_runs)}")
+        else:
+            floor = percentile([floor_score(r) for r in null_runs], 0.95)
+            beat = sum(floor_score(r) > floor for r in real_runs)
+            verdict = f"noise floor {floor:+.3f} | real runs above it: {beat} of {len(real_runs)}"
         print(f"Experiment {experiment} ({unit}): mean test real {mean(real_runs):+.3f}, random "
-              f"{mean(null_runs):+.3f} | noise floor {floor:+.3f} | real runs above it: "
-              f"{beat} of {len(real_runs)}")
+              f"{mean(null_runs):+.3f} | {verdict}")
         print("  most chosen features (real): " + ", ".join(f"{f} ({n})" for f, n in top))
         if experiment == "C":
             p = pooled(real_runs)
@@ -187,26 +219,29 @@ def walk_forward_mode(args, real, n_ticks):
             results = walk_forward(samples, seed)
             for r in results:
                 rows.append({"data": data_name} | r)
-            p = pooled(results)
+            p = pooled(results) | {"consistency": consistency([r["test_z"] for r in results])}
             summary[data_name].append(p)
             print(f"{data_name:<6} seed {seed:2d}: GO {p['calls']:3d}x on test windows, right "
                   f"{p['hits']:3d} ({p['hit_rate']:.1%} vs chance {p['expected_rate']:.1%}), "
-                  f"pooled z {p['z']:+.2f}", flush=True)
+                  f"pooled z {p['z']:+.2f} | windows " + " ".join(f"{r['test_z']:+.1f}" for r in results)
+                  + f" | consistency {p['consistency']:.2f}", flush=True)
             if data_name == "real" and seed == 1:
                 for r in results:
                     print(f"    window {r['window']} (samples {r['start']}-{r['start'] + WALK_TRAIN + WALK_VALIDATION + WALK_TEST - 1}): "
                           f"{describe_run(r)} | {r['rule']}")
     write_results(rows, args.walk_out)
 
-    floor = percentile([p["z"] for p in summary["random"]], 0.95)
-    beat = sum(p["z"] > floor for p in summary["real"])
-    win_floor = percentile([r["test_z"] for r in rows if r["data"] == "random"], 0.95)
-    real_windows = [r for r in rows if r["data"] == "real"]
-    win_beat = sum(r["test_z"] > win_floor for r in real_windows)
-    print(f"\nPooled over windows: noise floor (95th percentile of random) z {floor:+.2f} | "
-          f"real walks above it: {beat} of {len(summary['real'])}")
-    print(f"Single windows: noise floor z {win_floor:+.2f} | real windows above it: {win_beat} of "
-          f"{len(real_windows)} (about 5% expected by luck)")
+    print("\nA signal only has to differ from random, either way (two-sided), or be consistent.")
+    floor, above, below = beyond_floor([p["z"] for p in summary["real"]], [p["z"] for p in summary["random"]])
+    print(f"Different, pooled over windows: noise floor |z| {floor:.2f} | real walks beyond it: "
+          f"{above} above chance, {below} below, of {len(summary['real'])}")
+    real_z = [r["test_z"] for r in rows if r["data"] == "real"]
+    w_floor, w_above, w_below = beyond_floor(real_z, [r["test_z"] for r in rows if r["data"] == "random"])
+    print(f"Different, single windows: noise floor |z| {w_floor:.2f} | real windows beyond it: "
+          f"{w_above} above, {w_below} below, of {len(real_z)} (about 5% expected by luck)")
+    one_sided = {name: sum(p["consistency"] == 1 for p in runs) / len(runs) for name, runs in summary.items()}
+    print(f"Consistent: walks whose windows all strayed the same way: real {one_sided['real']:.0%}, "
+          f"random {one_sided['random']:.0%}")
     print(f"\nSaved {len(rows)} window results to {args.walk_out}")
 
 

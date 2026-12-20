@@ -51,3 +51,17 @@ def test_experiment_c_runs_end_to_end_on_random_samples():
     result = run_once(random_samples(30000), "C", seed=1)
     assert {"test_calls", "test_hits", "test_z", "test_coverage"} <= set(result)
     assert result["rule"].startswith("GO (bet: ")
+
+
+def test_beyond_floor_counts_both_directions():
+    from ga_digits.ga import beyond_floor
+    floor, above, below = beyond_floor([3.0, -3.0, 0.5], [-1.0, 1.0, 0.5, -0.5] * 5)
+    assert floor == pytest.approx(1.0) and above == 1 and below == 1
+
+
+def test_consistency_measures_how_one_sided_windows_are():
+    from ga_digits.ga import consistency
+    assert consistency([1.2, 0.3, 2.0]) == 1.0        # all better than chance
+    assert consistency([-1.2, -0.3, -2.0]) == 1.0     # all worse: just as consistent
+    assert consistency([1.0, -1.0, 0.5]) == pytest.approx(1 / 3)
+    assert consistency([]) == 0.0
