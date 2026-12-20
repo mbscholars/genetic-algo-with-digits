@@ -1,0 +1,2 @@
+# Raw tick snapshots are immutable: store them byte for byte, no line-ending conversion
+data/raw/*.csv -text
