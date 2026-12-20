@@ -307,7 +307,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 | --- | --- | --- |
 | 0 Setup | `main` | Done |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested; first real fetch run, but Deriv's public endpoint keeps only about 24 hours (43,326 ticks) |
-| 2 Features | `stage-2-features` | Built and tested; waiting for real data |
+| 2 Features | `stage-2-features` | Built and tested; first real run gives only 279 samples (56 test rows), too few for stage 3 |
 | 3 Genetic algorithm | `stage-3-ga` | Not started |
 
 ### Stage 0: setup (`main`)
@@ -333,6 +333,8 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 2. `feat(features): build feature samples with warm-up, labels and time split`: writes `data/processed/dataset1_samples.csv` and reports look-alike features.
 3. `test(features): cover each feature function and the no-leak rule`: 23 tests in total.
 4. `docs: document stage 2 feature samples`.
+5. to 7. The stage 1 commits 6 to 8 above (endpoint fix, early stop, docs), cherry-picked from `stage-1-data-input`. 24 tests in total.
+8. `docs: log the first real stage 2 run`.
 
 ## Findings
 
@@ -340,6 +342,7 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Stage 2 first real run | Samples from the 43,326 real ticks above | 279 samples (train 167, validation 56, test 56); y = 1 in 20.1% (expected 20.6%) | Look-alikes above 0.9 on training rows: zero_rate_k3 ~ zero_rate_k4 (0.91, new); gap_last0 ~ dry_streak (0.93); ema_spread ~ ema_zero_a2 (0.92), ~ ema_zero_a3 (0.98), ~ ema_zero_a5 (0.97). Too few rows to settle feature choices |
 | 2026-12-20 | Stage 1 first real fetch | 43,326 real R_100 ticks, about 24 hours (all the public endpoint keeps) | 0 share 9.70% of raw last digits, chi-square 13.65 (9 df, uniform at 5%); 4,301 stored digits, 0 share 9.93%, chi-square 2.75; 286 batches, y = 1 in 19.9% (expected 20.6%) | Old endpoint down; run with the new endpoint set at runtime, before the config fix. Only about 14% of the 300,000-tick target |
 | 2026-12-20 | Stage 2 dry run | 300,000 generated random ticks | 1,992 samples; y = 1 in 21.7% (expected 20.6%) | Look-alikes above 0.9: gap_last0 ~ dry_streak (0.92); ema_spread ~ ema_zero_a3 (0.94), ~ ema_zero_a5 (0.95) |
 | 2026-12-20 | Stage 1 dry run | 300,000 generated random ticks | 0 share 9.9% of raw last digits; chi-square 8.67 (uniform) | Confirms trailing-zero fix and filter on known data; real R_100 fetch still to run |

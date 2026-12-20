@@ -34,14 +34,16 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
 | Stage | Branch | Status |
 | --- | --- | --- |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. How to collect more is open |
-| 2 Features | `stage-2-features` | Built and tested (23 tests). Run `python -m ga_digits.samples` after stage 1 |
+| 2 Features | `stage-2-features` | Built and tested (24 tests). First real run: 279 samples (56 test rows), too few for stage 3 |
 | 3 Genetic algorithm | `stage-3-ga` (to create) | Next |
 
 ## Open decisions from stage 2
 Look-alike features on test data (correlation > 0.9): `gap_last0` ~ `dry_streak` (0.92);
 `ema_spread` ~ `ema_zero_a3` (0.94) and `ema_zero_a5` (0.95). Suggested: keep `gap_last0`,
 drop `dry_streak`; keep `ema_spread`, limit running-score speeds to 0.05, 0.1, 0.2.
-Confirm with Sunday, and recheck on the real data.
+First real data (279 samples, 2026-12-20) shows the same pairs, stronger: `gap_last0` ~ `dry_streak`
+(0.93); `ema_spread` ~ `ema_zero_a2` (0.92), `ema_zero_a3` (0.98), `ema_zero_a5` (0.97); and a new
+pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Confirm with Sunday, and recheck once there is more data.
 
 ## Stage 3 plan (from the design doc)
 - Experiment A: genome = [feature, parameter, operator (<= or >=), threshold, p_true, p_false].
