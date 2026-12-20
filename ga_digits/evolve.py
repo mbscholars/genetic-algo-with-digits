@@ -9,14 +9,19 @@ Each generation:
 3. Build the next generation: copy the ELITES best unchanged, then fill up with children of
    two tournament winners (uniform crossover at CROSSOVER_RATE, else a copy), each mutated.
 
+Experiment C (GO/HOLD) uses a different fitness: the z-score of its GO calls (how far the GO
+hit rate beats chance, weighed by the number of calls) minus GO_CONDITION_PENALTY per active
+condition. A rule that says GO on less than MIN_GO_RATE of the rows scores far below any other,
+so evolution pushes it back up to the minimum.
+
 Test rows are never seen here; the runner scores the winner on them once.
 """
 import copy
 import random
 
-from .config import (CONDITION_PENALTY, CROSSOVER_RATE, ELITES, MAX_GENERATIONS, MUTATION_RATE,
-                     PATIENCE, POPULATION, TOURNAMENT)
-from .scoring import brier_skill, ece, log_loss_skill
+from .config import (CONDITION_PENALTY, CROSSOVER_RATE, ELITES, GO_CONDITION_PENALTY,
+                     MAX_GENERATIONS, MIN_GO_RATE, MUTATION_RATE, PATIENCE, POPULATION, TOURNAMENT)
+from .scoring import brier_skill, ece, log_loss_skill, selective_scores
 
 SPLITS = ("train", "validation", "test")
 
@@ -33,12 +38,22 @@ def split_columns(samples, columns):
 
 
 def fitness(space, genome, rows) -> float:
+    if space.selective:
+        s = selective_scores(space.fires(genome, rows), rows["y"], genome["direction"])
+        if s["coverage"] < MIN_GO_RATE:
+            return -100 + s["coverage"]  # too rare: climb back towards the minimum GO rate
+        return s["z"] - GO_CONDITION_PENALTY * len(space.active(genome))
     ps = space.predict(genome, rows)
     return log_loss_skill(ps, rows["y"]) - CONDITION_PENALTY * len(space.active(genome))
 
 
 def scores(space, genome, rows):
-    """Log-loss skill (no penalty), Brier skill and ECE of a genome on some rows."""
+    """Log-loss skill (no penalty), Brier skill and ECE of a genome on some rows.
+
+    For experiment C: GO coverage, calls, hits, hit rate, chance, lift, z and p-value instead.
+    """
+    if space.selective:
+        return selective_scores(space.fires(genome, rows), rows["y"], genome["direction"])
     ps = space.predict(genome, rows)
     return {"skill": log_loss_skill(ps, rows["y"]), "brier_skill": brier_skill(ps, rows["y"]),
             "ece": ece(ps, rows["y"])}

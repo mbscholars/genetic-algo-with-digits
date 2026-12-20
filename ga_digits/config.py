@@ -41,3 +41,7 @@ ELITES = 2                # best genomes copied unchanged into the next generati
 CONDITION_PENALTY = 0.001 # fitness cost per active condition
 RUNS = 10                 # seeds per experiment, on real data and on known-random ticks
 GA_RUNS_CSV = DATA_DIR / "processed" / "ga_runs.csv"
+
+# Experiment C: selective GO/HOLD rules
+MIN_GO_RATE = 0.2         # a rule must say GO on at least this share of training batches
+GO_CONDITION_PENALTY = 0.1  # fitness cost per active condition, in z-score units

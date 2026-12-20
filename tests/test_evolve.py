@@ -48,3 +48,11 @@ def test_ga_stops_early_when_validation_stalls():
     space, data = make("A", planted_samples())
     _, generations, history = evolve(space, data, seed=3, population_size=20, max_generations=200, patience=5)
     assert generations == len(history) < 200
+
+
+def test_experiment_c_finds_the_go_moments_and_respects_the_minimum_rate():
+    space, data = make("C", planted_samples())
+    winner, _, _ = evolve(space, data, seed=2, population_size=40, max_generations=40)
+    assert "signal" in space.features(winner) and winner["direction"] == "no 0"
+    test = scores(space, winner, data["test"])
+    assert test["coverage"] >= 0.15 and test["hit_rate"] > 0.4 and test["z"] > 2
