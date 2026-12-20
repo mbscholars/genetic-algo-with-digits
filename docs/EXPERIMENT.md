@@ -306,7 +306,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 | Stage | Branch | Status |
 | --- | --- | --- |
 | 0 Setup | `main` | Done |
-| 1 Data input and filtering | `stage-1-data-input` | Built and tested; real fetch not yet run |
+| 1 Data input and filtering | `stage-1-data-input` | Built and tested; first real fetch run, but Deriv's public endpoint keeps only about 24 hours (43,326 ticks) |
 | 2 Features | `stage-2-features` | Built and tested; waiting for real data |
 | 3 Genetic algorithm | `stage-3-ga` | Not started |
 
@@ -323,6 +323,9 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 3. `feat(data): add Dataset 1 barrier filter and 15-digit batching`: stores the digit after every 4, cuts 15-digit batches, labels y, prints digit shares and a chi-square check.
 4. `test(data): cover trailing zeros, request paging and the barrier filter`: 13 tests.
 5. `docs: document stage 1 fetch and filter usage`.
+6. `fix(data): fetch ticks from Deriv's new public WebSocket endpoint`: the old address stopped resolving (Cloudflare error 1016). The new one needs no app id but keeps only about 24 hours of ticks.
+7. `fix(data): stop fetching once Deriv returns no older ticks`: past that limit the endpoint repeats the same page, so the fetcher used to loop for minutes. 14 tests in total.
+8. `docs: log the first real fetch and the endpoint change`.
 
 ### Stage 2: features (`stage-2-features`)
 
@@ -337,11 +340,13 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Stage 1 first real fetch | 43,326 real R_100 ticks, about 24 hours (all the public endpoint keeps) | 0 share 9.70% of raw last digits, chi-square 13.65 (9 df, uniform at 5%); 4,301 stored digits, 0 share 9.93%, chi-square 2.75; 286 batches, y = 1 in 19.9% (expected 20.6%) | Old endpoint down; run with the new endpoint set at runtime, before the config fix. Only about 14% of the 300,000-tick target |
 | 2026-12-20 | Stage 2 dry run | 300,000 generated random ticks | 1,992 samples; y = 1 in 21.7% (expected 20.6%) | Look-alikes above 0.9: gap_last0 ~ dry_streak (0.92); ema_spread ~ ema_zero_a3 (0.94), ~ ema_zero_a5 (0.95) |
 | 2026-12-20 | Stage 1 dry run | 300,000 generated random ticks | 0 share 9.9% of raw last digits; chi-square 8.67 (uniform) | Confirms trailing-zero fix and filter on known data; real R_100 fetch still to run |
 
 ### Open decisions
 
+- How to reach 300,000 ticks: Deriv's public endpoint keeps only about 24 hours (about 43,000 ticks, about 280 samples). Options: fetch once a day for a week and append (needs an append mode), or find another source of older R_100 history.
 - Drop `dry_streak` (keep `gap_last0`)? Limit running-score speeds to 0.05, 0.1, 0.2 (keep `ema_spread`)? Recheck on real data first.
 - Clip p to [0.01, 0.99] everywhere: the fitness section still says [0.001, 0.999].
 

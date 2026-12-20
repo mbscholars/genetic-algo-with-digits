@@ -28,8 +28,10 @@ python -m ga_digits.filter
 python -m pytest
 ```
 
-`fetch` pulls the most recent 300,000 R_100 ticks from the Deriv WebSocket API (about 60 requests
-of 5,000 ticks) and writes `data/raw/r100_ticks.csv`: epoch, displayed quote, last digit, pip size.
+`fetch` pulls up to the most recent 300,000 R_100 ticks from Deriv's public WebSocket API (pages of
+5,000 ticks) and writes `data/raw/r100_ticks.csv`: epoch, displayed quote, last digit, pip size.
+The public endpoint keeps only about the last 24 hours (about 43,000 ticks), so the fetch stops
+early there.
 
 **Why 0 seemed missing:** Deriv sends prices as JSON numbers, so 1234.50 arrives as 1234.5 and the
 trailing 0 is dropped. Every price is padded back to the symbol's pip size (2 decimals for R_100)
