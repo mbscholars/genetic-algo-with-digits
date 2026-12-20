@@ -144,4 +144,5 @@ bet (+1 for no 0, -1 for a 0). A net vote of 3 or more is a strong GO, 1 or 2 a 
 Each level is judged on its own GO calls, two-sided, against the same pipeline on random digits.
 Each pool rule must say GO on 20% to 40% of training batches, so a strong GO is rare agreement.
 A back-to-back check also scores the strong GO that follows 2 strong GOs that were all right, or
-all wrong (set by `STREAK_K` in `config.py`). Results go to `data/processed/ga_combined.csv`.
+all wrong (set by `STREAK_K` in `config.py`). Add `--test-after BATCH_ID` to breed only on batches up
+to that id and judge only the newer ones (use it after a fetch to test a lead on fresh batches). Results go to `data/processed/ga_combined.csv`.
