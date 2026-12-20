@@ -17,3 +17,12 @@ DATA_DIR = ROOT / "data"
 RAW_TICKS_CSV = DATA_DIR / "raw" / "r100_ticks.csv"
 STORED_DIGITS_CSV = DATA_DIR / "processed" / "dataset1_stored_digits.csv"
 BATCHES_CSV = DATA_DIR / "processed" / "dataset1_batches.csv"
+
+# Stage 2: features
+RAW_WINDOW = 1000                        # raw ticks used by the raw-stream features
+MAX_K = 4                                # most past batches a level feature looks at
+EMA_ALPHAS = (0.05, 0.1, 0.2, 0.3, 0.5)  # running-score speeds the genome can choose from
+EMA_FAST, EMA_SLOW = 0.3, 0.05           # speeds used for ema_spread
+SPLIT = (0.6, 0.2, 0.2)                  # training, validation, test shares, in time order
+NOISE_SEED = 12345                       # seed for the control feature
+SAMPLES_CSV = DATA_DIR / "processed" / "dataset1_samples.csv"
