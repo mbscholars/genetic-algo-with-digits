@@ -43,7 +43,7 @@ from pathlib import Path
 
 from .config import (DATA_DIR, GA_RUNS_CSV, MERGED_TICKS_CSV, POOL_SIZE, RUNS, SAMPLES_CSV,
                      STREAK_K, STRONG_VOTES, WALK_TEST, WALK_TRAIN, WALK_VALIDATION)
-from .combine import LEVELS, STREAKS, pool_levels, run_combined
+from .combine import LEVELS, STREAKS, distinct_calls, pool_levels, run_combined, score_calls
 from .evolve import SPLITS, evolve, scores, split_columns
 from .filter import barrier_filter
 from .genome import Space, feature_menu, threshold_ranges
@@ -303,21 +303,52 @@ def combined_summary(summary):
               f"{above} above, {below} below, of {len(real_z)} runs with such calls")
 
 
+def tag_calls(calls, data_name, seed):
+    """Random runs each use their own random digits, so their batches never repeat across runs."""
+    if data_name == "real":
+        return calls
+    return {name: [dict(c, batch_id=(seed, c["batch_id"])) for c in group]
+            for name, group in calls.items()}
+
+
+def distinct_summary(streak_lists):
+    """The back-to-back check with each batch counted once, against each block's own 0 rate."""
+    print("\nBack-to-back, each batch counted once. Chance here is how often the same bet was right "
+          "on the other\nbatches of the same block, so blocks with unusually many or few 0s do not "
+          "count as an edge.")
+    for name in STREAKS:
+        label = name.replace("_", " ")
+        for data_name in ("real", "random"):
+            lists = [calls[name] for calls in streak_lists[data_name]]
+            total = sum(len(c) for c in lists)
+            calls, conflicts = distinct_calls(lists)
+            if not calls:
+                print(f"  {label:<11} {data_name:<6}: no calls")
+                continue
+            s = score_calls(calls)
+            print(f"  {label:<11} {data_name:<6}: {s['calls']:3d} separate batches (from {total} calls), "
+                  f"right {s['hit_rate']:.1%} vs {s['expected_rate']:.1%} chance, z {s['z']:+.2f}"
+                  + (f", {conflicts} batches bet both ways by different runs" if conflicts else ""))
+
+
 def combined_fixed(args, real, n_ticks):
     print(f"Experiment D: pools of {POOL_SIZE} GO/HOLD rules, strong GO at a net vote of "
           f"{STRONG_VOTES} or more\n")
     rows, summary = [], {"real": [], "random": []}
+    streak_lists = {"real": [], "random": []}
     for data_name in ("real", "random"):
         for seed in range(1, args.runs + 1):
             samples = real if data_name == "real" else random_samples(n_ticks)
             result = run_combined(samples, seed)
             both = result["levels"] | result["streaks"]
             summary[data_name].append(both)
+            streak_lists[data_name].append(tag_calls(result["streak_calls"], data_name, seed))
             rows.append({"data": data_name, "seed": seed} | flatten(both)
                         | {"pool": " || ".join(result["pool"])})
             print(f"{data_name:<6} seed {seed:2d}: {describe_levels(both)}", flush=True)
     write_results(rows, args.combined_out)
     combined_summary(summary)
+    distinct_summary(streak_lists)
     print(f"\nSaved {len(rows)} runs to {args.combined_out}")
 
 
@@ -329,6 +360,7 @@ def combined_walk_forward(args, real, n_ticks):
     print(f"Experiment D walk-forward: {len(windows)} windows, pools of {POOL_SIZE} rules, strong GO "
           f"at a net vote of {STRONG_VOTES} or more\n")
     rows, summary = [], {"real": [], "random": []}
+    streak_lists = {"real": [], "random": []}
     one_sided = {"real": [], "random": []}
     for data_name in ("real", "random"):
         for seed in range(1, args.runs + 1):
@@ -337,6 +369,7 @@ def combined_walk_forward(args, real, n_ticks):
             for w, start in enumerate(walk_forward_windows(len(samples))):
                 result = run_combined(label_window(samples, start), seed)
                 both = result["levels"] | result["streaks"]
+                streak_lists[data_name].append(tag_calls(result["streak_calls"], data_name, seed))
                 per_window.append(both)
                 rows.append({"data": data_name, "seed": seed, "window": w, "start": start}
                             | flatten(both) | {"pool": " || ".join(result["pool"])})
@@ -350,6 +383,7 @@ def combined_walk_forward(args, real, n_ticks):
                   flush=True)
     write_results(rows, args.combined_out)
     combined_summary(summary)
+    distinct_summary(streak_lists)
     print(f"  Consistent: walks whose strong-GO windows all strayed the same way: real "
           f"{sum(one_sided['real']) / len(one_sided['real']):.0%}, random "
           f"{sum(one_sided['random']) / len(one_sided['random']):.0%}")
