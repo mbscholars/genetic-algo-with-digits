@@ -484,7 +484,7 @@ def regime_mode(args, real, n_ticks):
               f"{s['hit_rate']:.1%} vs {s['expected_rate']:.1%} chance, z {s['z']:+.2f}"
               + (f" ({conflicts} batches bet both ways by different runs)" if conflicts else ""))
     if args.test_after is not None:
-        new = [[d for d in run if d["batch_id"] > args.test_after] for run in decisions["real"]]
+        new = [[d for d in run if int(d["batch_id"]) > args.test_after] for run in decisions["real"]]
         calls, _ = distinct_calls(new)
         if calls:
             s = score_calls(calls)
