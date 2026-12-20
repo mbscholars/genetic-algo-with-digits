@@ -15,6 +15,7 @@ BATCH_SIZE = 15           # stored digits per batch
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
-RAW_TICKS_CSV = DATA_DIR / "raw" / "r100_ticks.csv"
+RAW_DIR = DATA_DIR / "raw"  # write-once tick snapshots, one per fetch, kept in git
+MERGED_TICKS_CSV = DATA_DIR / "processed" / "r100_ticks_merged.csv"  # all snapshots joined by filter
 STORED_DIGITS_CSV = DATA_DIR / "processed" / "dataset1_stored_digits.csv"
 BATCHES_CSV = DATA_DIR / "processed" / "dataset1_batches.csv"

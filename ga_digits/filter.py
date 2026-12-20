@@ -1,6 +1,7 @@
 """Build Dataset 1 from the raw ticks: keep only the digit after each 4, then cut 15-digit batches.
 
-Run after fetching:
+Reads every raw snapshot in data/raw, joins them by epoch into one stream (see raw.py) and
+saves that stream to data/processed/r100_ticks_merged.csv for the later stages. Run after fetching:
 
     python -m ga_digits.filter
 
@@ -17,10 +18,13 @@ the bottom up: the last row is the top of the stack.
 """
 import argparse
 import csv
+import sys
 from collections import Counter
 from pathlib import Path
 
-from .config import BARRIER_DIGIT, BATCH_SIZE, BATCHES_CSV, RAW_TICKS_CSV, STORED_DIGITS_CSV
+from .config import (BARRIER_DIGIT, BATCH_SIZE, BATCHES_CSV, MERGED_TICKS_CSV, RAW_DIR,
+                     STORED_DIGITS_CSV)
+from .raw import load_ticks, write_stream
 
 
 def barrier_filter(digits, barrier: int = BARRIER_DIGIT):
@@ -45,11 +49,6 @@ def chi_square_uniform(digits) -> float:
     counts = Counter(digits)
     expected = len(digits) / 10
     return sum((counts.get(d, 0) - expected) ** 2 / expected for d in range(10))
-
-
-def read_ticks(path: Path):
-    with path.open(newline="") as f:
-        return [(int(r["epoch"]), int(r["last_digit"])) for r in csv.DictReader(f)]
 
 
 def write_stored(rows, path: Path) -> None:
@@ -81,12 +80,22 @@ def summarise(name: str, digits) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build Dataset 1 from raw R_100 ticks.")
-    parser.add_argument("--ticks", type=Path, default=RAW_TICKS_CSV)
+    parser.add_argument("--raw-dir", type=Path, default=RAW_DIR)
+    parser.add_argument("--merged-out", type=Path, default=MERGED_TICKS_CSV)
     parser.add_argument("--stored-out", type=Path, default=STORED_DIGITS_CSV)
     parser.add_argument("--batches-out", type=Path, default=BATCHES_CSV)
     args = parser.parse_args()
 
-    ticks = read_ticks(args.ticks)
+    try:
+        rows, used, skipped = load_ticks(args.raw_dir)
+    except (FileNotFoundError, ValueError) as err:
+        sys.exit(f"Cannot build the tick stream: {err}")
+    if skipped:
+        print(f"WARNING: a gap in time; skipping {len(skipped)} older snapshot(s) before it: {', '.join(skipped)}")
+    hours = (rows[-1][0] - rows[0][0]) / 3600
+    print(f"Snapshots used: {len(used)} ({used[0]} to {used[-1]}) | {len(rows):,} ticks over {hours:.1f} hours")
+    write_stream(rows, args.merged_out)
+    ticks = [(epoch, digit) for epoch, _, digit, _ in rows]
     raw_digits = [d for _, d in ticks]
     positions = barrier_filter(raw_digits)
     stored = [raw_digits[i] for i in positions]
@@ -102,7 +111,7 @@ def main() -> None:
     no_zero = sum(batch_label(b) for b in batches)
     print(f"Batches: {len(batches):,} ({leftover} leftover digits dropped) | "
           f"y = 1 (no 0) in {no_zero / max(len(batches), 1):.1%}, expected about 20.6%")
-    print(f"Saved {args.stored_out} and {args.batches_out}")
+    print(f"Saved {args.merged_out}, {args.stored_out} and {args.batches_out}")
 
 
 if __name__ == "__main__":
