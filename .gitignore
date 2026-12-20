@@ -4,8 +4,7 @@ __pycache__/
 .venv/
 venv/
 
-# Fetched and processed tick data stays on disk, out of git
-data/raw/*
+# Raw tick snapshots are write-once and kept in git (data/raw).
+# Processed data is rebuilt from them, so it stays on disk, out of git.
 data/processed/*
-!data/raw/.gitkeep
 !data/processed/.gitkeep
