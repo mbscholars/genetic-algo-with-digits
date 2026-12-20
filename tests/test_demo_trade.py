@@ -86,6 +86,17 @@ def test_unknown_pick_is_refused():
         trader("best")
 
 
+def test_pick_one_genome_by_name_in_any_form():
+    for word in ("W4", "w4", "4"):
+        t = trader(word)
+        assert {t.open_batch(i, {})[0] for i in range(10)} == {"W4"}
+
+
+def test_pick_refuses_a_no0_genome():
+    with pytest.raises(ValueError, match="no 0"):
+        trader("W1")
+
+
 def test_load_env_reads_dotenv_without_overriding(tmp_path, monkeypatch):
     from ga_digits.demo_trade import load_env
     env = tmp_path / ".env"

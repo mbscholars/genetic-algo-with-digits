@@ -463,6 +463,8 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 38. `docs: document the live monitor`.
 39. `feat(demo): trade the watchlist calls on a Deriv demo account`: `demo_trade.py` (Sunday's request). DIGITMATCH 0, 1 tick, bought at every 4 of a batch whose seat genome says GO; `--pick random` or `--pick switch`; stake 0.40, x1.125 after a batch with all trades lost. Demo accounts only: it refuses any account or WebSocket that is not demo. The token is read from `DERIV_DEMO_TOKEN`. 106 tests in total.
 40. `feat(demo): read the Deriv token and app id from .env`: `.env` added to `.gitignore`. 107 tests in total.
+41. `fix(demo): show Deriv's reason when it refuses a request`.
+42. `feat(demo): let --pick name one genome`: `--pick W5` (or w5, 5) trades only that genome; "no 0" genomes are refused with the reason. 109 tests in total.
 
 ## Findings
 

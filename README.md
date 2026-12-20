@@ -198,6 +198,7 @@ own, making no calls for batches whose call moment fell in a gap. Research only:
 #   DERIV_APP_ID=your-app-id       (needed with a personal access token)
 python -m ga_digits.demo_trade --pick random    # a random "a 0" genome each batch
 python -m ga_digits.demo_trade --pick switch    # keep the genome after a right call, change after a wrong one
+python -m ga_digits.demo_trade --pick W5        # only genome W5 (any "a 0" genome: W2, W4 to W9)
 ```
 
 It runs the live monitor and, for each batch, gives one genome the seat. If that genome says GO,

@@ -7,12 +7,14 @@ Virtual money only. The script lists your Deriv accounts, uses the one whose acc
     or set them in the environment; the token is never typed as an argument.
     python -m ga_digits.demo_trade --pick random
     python -m ga_digits.demo_trade --pick switch --minutes 60
+    python -m ga_digits.demo_trade --pick W5       # one genome only (W5, w5 or 5 all work)
 
 How it trades. At the 4 that opens a batch, the frozen genomes make their calls (exactly as the
 live monitor does). One genome is chosen to hold the seat for that batch:
   --pick random   a random genome each batch
   --pick switch   keep the genome while its last scored call was right; after a wrong call,
                   move to a genome whose last call was right (random among them; any other if none)
+  --pick W5       always the same genome (any genome that bets "a 0": W2, W4 to W9)
 Only genomes that bet "a 0" are chosen, because DIGITMATCH 0 can only win on a 0.
 If the chosen genome says GO, a 1-tick DIGITMATCH 0 contract is bought at every 4 in the batch,
 so each stored digit (the tick after a 4) is one trade; HOLD means no trades that batch.
@@ -69,13 +71,28 @@ def load_env(path=ROOT / ".env"):
         os.environ.setdefault(key.strip(), value)
 
 
+def normalize_pick(pick: str, rules) -> str:
+    """'random', 'switch', or a genome name (W5, w5 and 5 all mean W5). Refuses 'no 0' genomes."""
+    word = pick.strip()
+    if word.lower() in PICKS:
+        return word.lower()
+    name = "W" + word.upper().removeprefix("W")
+    bets = {r["name"]: r["bet"] for r in rules}
+    if name not in bets:
+        raise ValueError(f"--pick {pick}: use random, switch or a genome name ({', '.join(bets)})")
+    if bets[name] != "a 0":
+        usable = ", ".join(n for n, b in bets.items() if b == "a 0")
+        raise ValueError(f"--pick {pick}: {name} bets 'no 0', and DIGITMATCH 0 can only win on a 0, "
+                         f"so {name} can never trade. Genomes that bet 'a 0': {usable}")
+    return name
+
+
 class Trader:
     """Chooses the genome, decides when to buy and what stake to use. No network here."""
 
     def __init__(self, rules, pick: str, stake: float, multiplier: float, max_stake: float,
                  stop_loss: float, rng=None, base: float = BASE_RATE):
-        if pick not in PICKS:
-            raise ValueError(f"pick must be one of {PICKS}")
+        pick = normalize_pick(pick, rules)
         self.seats = [r["name"] for r in rules if r["bet"] == "a 0"]
         if not self.seats:
             raise ValueError("no genome bets 'a 0'; DIGITMATCH 0 needs one")
@@ -92,6 +109,8 @@ class Trader:
         self.stopped = None              # reason trading stopped
 
     def choose(self) -> str:
+        if self.pick not in PICKS:       # one fixed genome
+            return self.pick
         if self.pick == "random" or self.current is None:
             return self.rng.choice(self.seats)
         if self.last_right.get(self.current, True):
@@ -289,8 +308,9 @@ async def run(monitor, trader, log, currency, token, app_id, stop_at):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--pick", choices=PICKS, required=True,
-                        help="random: a random 'a 0' genome each batch; switch: change genome after a wrong call")
+    parser.add_argument("--pick", required=True,
+                        help="random: a random 'a 0' genome each batch; switch: change genome after a wrong call; "
+                             "or a genome name such as W5 to use only that one")
     parser.add_argument("--stake", type=float, default=0.40)
     parser.add_argument("--multiplier", type=float, default=1.125)
     parser.add_argument("--max-stake", type=float, default=5.00, help="stop trading if the stake would pass this")
@@ -306,6 +326,10 @@ def main() -> None:
     app_id = os.environ.get("DERIV_APP_ID")
     with open(args.watchlist, encoding="utf-8") as f:
         rules = json.load(f)["rules"]
+    try:
+        args.pick = normalize_pick(args.pick, rules)
+    except ValueError as err:
+        raise SystemExit(str(err))
     trader = Trader(rules, args.pick, args.stake, args.multiplier, args.max_stake, args.stop_loss,
                     rng=random.Random(args.seed))
     _, currency, balance = demo_socket_url(token, app_id)   # checks the demo account before anything else
