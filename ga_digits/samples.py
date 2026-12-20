@@ -17,11 +17,11 @@ from bisect import bisect_left
 from pathlib import Path
 
 from .config import (
-    BATCH_SIZE, EMA_ALPHAS, EMA_FAST, EMA_SLOW, MAX_K, NOISE_SEED, MERGED_TICKS_CSV, RAW_WINDOW,
+    BATCH_SIZE, EMA_ALPHAS, EMA_FAST, EMA_SLOW, MAX_K, NOISE_SEED, MERGED_TICKS_CSV, RAW_WINDOW, STREAK_BREAKS,
     SAMPLES_CSV, SPLIT, STORED_DIGITS_CSV,
 )
 from .features import (
-    dry_streak, ema_before_each_batch, four_runs, gaps_since_last_zero, prefix_counts,
+    dry_streak, zero_streak, ema_before_each_batch, four_runs, gaps_since_last_zero, prefix_counts,
     window_share, z_score, zero_rate_last_k,
 )
 from .filter import batch_label, make_batches
@@ -64,6 +64,8 @@ def build_samples(raw_digits, stored_ticks, stored, window=RAW_WINDOW, max_k=MAX
         row["zero_z_raw_W"] = z_score(raw_zero_share, 0.1, window)
         row["gap_last0"] = gaps[first]
         row["dry_streak"] = dry_streak(has_zero, t)
+        for b in STREAK_BREAKS:
+            row[f"zero_streak_b{b}"] = zero_streak(has_zero, t, b)
         for a in EMA_ALPHAS:
             row[alpha_name(a)] = emas[a][t]
         row["ema_spread"] = emas[EMA_FAST][t] - emas[EMA_SLOW][t]

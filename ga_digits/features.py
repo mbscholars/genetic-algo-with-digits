@@ -56,6 +56,23 @@ def dry_streak(has_zero, t):
     return streak
 
 
+def zero_streak(has_zero, t, breaks=0):
+    """Batches with a 0 in a row, counting back from the batch before t.
+
+    Up to `breaks` batches without a 0 may interrupt the streak; they are skipped, not counted.
+    The streak ends at the next batch without a 0. breaks=0 is a strict streak.
+    """
+    streak, left = 0, breaks
+    for i in range(t - 1, -1, -1):
+        if has_zero[i]:
+            streak += 1
+        elif left:
+            left -= 1
+        else:
+            break
+    return streak
+
+
 # Momentum ----------------------------------------------------------------------------
 
 def ema_before_each_batch(has_zero, alpha, start=BASE_RATE_HAS_ZERO):

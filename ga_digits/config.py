@@ -25,6 +25,7 @@ RAW_WINDOW = 1000                        # raw ticks used by the raw-stream feat
 MAX_K = 4                                # most past batches a level feature looks at
 EMA_ALPHAS = (0.05, 0.1, 0.2, 0.3, 0.5)  # running-score speeds the genome can choose from
 EMA_FAST, EMA_SLOW = 0.3, 0.05           # speeds used for ema_spread
+STREAK_BREAKS = (0, 1)                   # batches without a 0 allowed inside a zero_streak
 SPLIT = (0.6, 0.2, 0.2)                  # training, validation, test shares, in time order
 NOISE_SEED = 12345                       # seed for the control feature
 SAMPLES_CSV = DATA_DIR / "processed" / "dataset1_samples.csv"

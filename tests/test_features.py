@@ -1,5 +1,5 @@
 from ga_digits.features import (
-    dry_streak, ema_before_each_batch, four_runs, gaps_since_last_zero, prefix_counts,
+    dry_streak, zero_streak, ema_before_each_batch, four_runs, gaps_since_last_zero, prefix_counts,
     window_share, z_score, zero_rate_last_k,
 )
 
@@ -37,3 +37,11 @@ def test_ema_rises_with_zeros_and_fades_without():
 
 def test_four_runs_count_trailing_fours():
     assert four_runs([4, 4, 1, 4]) == [0, 1, 2, 0, 1]
+
+
+def test_zero_streak_counts_batches_with_a_zero_in_a_row():
+    has_zero = [True, True, False, True, True, True]
+    assert zero_streak(has_zero, 6) == 3               # strict: stops at the batch without a 0
+    assert zero_streak(has_zero, 6, breaks=1) == 5     # one break allowed: skips it, counts on
+    assert zero_streak([True, False], 2) == 0          # last batch had no 0
+    assert zero_streak([True, False], 2, breaks=1) == 1

@@ -13,7 +13,7 @@ def make_stream(n=60000, seed=0):
 
 def test_samples_have_all_features_and_splits():
     samples = build_samples(*make_stream())
-    assert len(feature_names(samples)) == 17
+    assert len(feature_names(samples)) == 19
     splits = [r["split"] for r in samples]
     assert splits == sorted(splits, key=["train", "validation", "test"].index)  # time order kept
 

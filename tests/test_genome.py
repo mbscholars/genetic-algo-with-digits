@@ -112,3 +112,8 @@ def test_experiment_c_breeds_and_mutates_its_direction():
         space.mutate(child, rng, rate=0.5)
         seen.add(child["direction"])
     assert seen == {"no 0", "a 0"}
+
+
+def test_zero_streak_settings_are_one_feature():
+    assert feature_menu(["zero_streak_b0", "zero_streak_b1", "dry_streak"]) == [
+        ("zero_streak", ["zero_streak_b0", "zero_streak_b1"]), ("dry_streak", ["dry_streak"])]

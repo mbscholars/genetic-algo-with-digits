@@ -32,8 +32,8 @@ def feature_menu(columns):
     """Group sample columns into features: [(feature, [column per parameter setting])]."""
     groups = {}
     for column in columns:
-        match = re.fullmatch(r"(zero_rate)_k\d+|(ema_zero)_a\d+", column)
-        name = (match.group(1) or match.group(2)) if match else column
+        match = re.fullmatch(r"(zero_rate)_k\d+|(ema_zero)_a\d+|(zero_streak)_b\d+", column)
+        name = next(g for g in match.groups() if g) if match else column
         groups.setdefault(name, []).append(column)
     return list(groups.items())
 
