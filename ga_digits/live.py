@@ -28,6 +28,8 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+from websockets.exceptions import ConnectionClosed
+
 from .combine import call
 from .config import BARRIER_DIGIT, BATCH_SIZE, DATA_DIR, DERIV_WS_URL, MAX_K, RAW_DIR, RAW_WINDOW, SYMBOL
 from .digits import last_digit
@@ -38,6 +40,7 @@ from .watchlist import WATCHLIST_JSON, describe, fires
 
 LIVE_DIR = DATA_DIR / "live"
 SAVE_EVERY = 900          # live ticks per raw snapshot (about 30 minutes)
+KEEP_ALIVE = 25           # seconds between pings; without them Deriv drops the feed after ~2 minutes
 LOG_FIELDS = ["kind", "utc", "trigger_epoch", "batch_id", "genome", "decision", "bet", "y", "digits"]
 
 
@@ -275,7 +278,11 @@ async def stream(monitor, stop_at: float):
         # the reply to a subscription is itself the first tick, so do not wait for a separate reply
         await ws.send(json.dumps({"ticks": SYMBOL, "subscribe": 1, "req_id": req_id}))
         print("Connected; listening to live ticks. Ctrl+C to stop.\n", flush=True)
+        last_ping = time.time()
         while time.time() < stop_at:
+            if time.time() - last_ping > KEEP_ALIVE:
+                await ws.send(json.dumps({"ping": 1}))
+                last_ping = time.time()
             if backlog:
                 message = backlog.pop(0)
             else:
@@ -338,7 +345,7 @@ def main() -> None:
                     monitor = LiveMonitor(load_history(), rules, Flushing())
                 try:
                     asyncio.run(stream(monitor, stop_at))
-                except (OSError, ConnectionError, RuntimeError) as err:
+                except (OSError, ConnectionError, RuntimeError, ConnectionClosed) as err:
                     if time.time() >= stop_at:
                         break
                     print(f"Connection problem ({err}); reconnecting in 5 seconds.", flush=True)
