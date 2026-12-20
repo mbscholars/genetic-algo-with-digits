@@ -45,3 +45,6 @@ GA_RUNS_CSV = DATA_DIR / "processed" / "ga_runs.csv"
 # Experiment C: selective GO/HOLD rules
 MIN_GO_RATE = 0.2         # a rule must say GO on at least this share of training batches
 GO_CONDITION_PENALTY = 0.1  # fitness cost per active condition, in z-score units
+WALK_TRAIN = 120           # walk-forward: samples a GO rule is bred on
+WALK_VALIDATION = 40       # samples right after, used to pick the winner
+WALK_TEST = 40             # samples right after that, used to judge it; windows slide by this
