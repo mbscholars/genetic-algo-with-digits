@@ -326,6 +326,8 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 6. `fix(data): fetch ticks from Deriv's new public WebSocket endpoint`: the old address stopped resolving (Cloudflare error 1016). The new one needs no app id but keeps only about 24 hours of ticks.
 7. `fix(data): stop fetching once Deriv returns no older ticks`: past that limit the endpoint repeats the same page, so the fetcher used to loop for minutes. 14 tests in total.
 8. `docs: log the first real fetch and the endpoint change`.
+9. `feat(data): add --append to build tick history across days`: fetches back to the newest saved tick and merges by epoch; refuses if more than about 24 hours have passed, so the stream never has a hole. 17 tests in total.
+10. `docs: document daily appending`.
 
 ### Stage 2: features (`stage-2-features`)
 
@@ -349,7 +351,7 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 ### Open decisions
 
-- How to reach 300,000 ticks: Deriv's public endpoint keeps only about 24 hours (about 43,000 ticks, about 280 samples). Options: fetch once a day for a week and append (needs an append mode), or find another source of older R_100 history.
+- How to reach 300,000 ticks: Deriv's public endpoint keeps only about 24 hours (about 43,000 ticks, about 280 samples). Chosen: run `python -m ga_digits.fetch --append` at least once every 24 hours for about 7 days. Missing a day means starting a new file.
 - Drop `dry_streak` (keep `gap_last0`)? Limit running-score speeds to 0.05, 0.1, 0.2 (keep `ema_spread`)? Recheck on real data first.
 - Clip p to [0.01, 0.99] everywhere: the fitness section still says [0.001, 0.999].
 

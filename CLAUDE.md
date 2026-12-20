@@ -33,8 +33,8 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
 ## Stages
 | Stage | Branch | Status |
 | --- | --- | --- |
-| 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. How to collect more is open |
-| 2 Features | `stage-2-features` | Built and tested (24 tests). First real run: 279 samples (56 test rows), too few for stage 3 |
+| 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. Build up to 300,000 with `python -m ga_digits.fetch --append` at least once every 24 hours (about 7 days) |
+| 2 Features | `stage-2-features` | Built and tested (27 tests). First real run: 279 samples (56 test rows), too few for stage 3 |
 | 3 Genetic algorithm | `stage-3-ga` (to create) | Next |
 
 ## Open decisions from stage 2
