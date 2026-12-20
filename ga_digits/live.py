@@ -272,7 +272,8 @@ async def stream(monitor, stop_at: float):
     req_id = 1
     async with websockets.connect(DERIV_WS_URL, ping_interval=20, max_size=2 ** 24) as ws:
         backlog = []
-        await ask(ws, {"ticks": SYMBOL, "subscribe": 1}, req_id, backlog)
+        # the reply to a subscription is itself the first tick, so do not wait for a separate reply
+        await ws.send(json.dumps({"ticks": SYMBOL, "subscribe": 1, "req_id": req_id}))
         print("Connected; listening to live ticks. Ctrl+C to stop.\n", flush=True)
         while time.time() < stop_at:
             if backlog:
@@ -282,6 +283,8 @@ async def stream(monitor, stop_at: float):
                     message = json.loads(await asyncio.wait_for(ws.recv(), timeout=30))
                 except asyncio.TimeoutError:
                     raise ConnectionError("no ticks for 30 seconds")
+            if "error" in message:
+                raise RuntimeError(message["error"].get("message"))
             if message.get("msg_type") != "tick":
                 continue
             tick = message["tick"]
@@ -321,6 +324,7 @@ def main() -> None:
     with open(log_path, "x", newline="") as f:
         log = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         log.writeheader()
+        f.flush()
 
         class Flushing:  # every call and result reaches the disk at once
             def writerow(self, row):
