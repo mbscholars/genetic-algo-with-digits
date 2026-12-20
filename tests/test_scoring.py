@@ -52,3 +52,20 @@ def test_ece_is_zero_when_probabilities_match_outcomes():
 def test_ece_of_overconfident_rule():
     ys = random_like_labels()
     assert ece([0.99] * len(ys), ys) == pytest.approx(0.99 - BASE_RATE, abs=0.001)
+
+
+def test_selective_scores_judge_only_go_batches():
+    from ga_digits.scoring import selective_scores
+    ys = [1, 1, 0, 0, 0, 1, 0, 0, 0, 0]
+    fires = [True, True, True, False, False, True, False, False, False, False]
+    s = selective_scores(fires, ys, "no 0")
+    assert s["calls"] == 4 and s["hits"] == 3 and s["coverage"] == 0.4
+    assert s["hit_rate"] == 0.75 and s["lift"] == pytest.approx(0.75 - BASE_RATE) and s["z"] > 2
+
+
+def test_selective_scores_bet_on_a_zero_and_silent_rule():
+    from ga_digits.scoring import selective_scores
+    s = selective_scores([True] * 4, [0, 0, 0, 1], "a 0")
+    assert s["hits"] == 3 and s["chance"] == pytest.approx(1 - BASE_RATE)
+    silent = selective_scores([False] * 4, [0, 0, 0, 1], "no 0")
+    assert silent["calls"] == 0 and silent["z"] == 0.0 and silent["p_value"] == pytest.approx(0.5)

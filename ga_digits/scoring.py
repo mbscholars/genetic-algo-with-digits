@@ -57,3 +57,22 @@ def ece(ps, ys, bins: int = 10) -> float:
     n = len(ys)
     return sum(len(g) / n * abs(sum(p for p, _ in g) / len(g) - sum(y for _, y in g) / len(g))
                for g in groups.values())
+
+
+def selective_scores(fires, ys, direction: str, base: float = BASE_RATE):
+    """Score a GO/HOLD rule only on the batches where it says GO.
+
+    direction is "no 0" (bets y = 1, chance 0.2059) or "a 0" (bets y = 0, chance 0.7941).
+    z is how many standard errors the GO hit rate sits above chance: it weighs the size of the
+    edge by the number of calls, so 6 of 6 right counts for less than 30 of 40.
+    p_value is the one-sided chance of a z this high if the digits were random.
+    """
+    chance = base if direction == "no 0" else 1 - base
+    target = 1 if direction == "no 0" else 0
+    calls = sum(fires)
+    hits = sum(1 for f, y in zip(fires, ys) if f and y == target)
+    z = (hits - calls * chance) / math.sqrt(calls * chance * (1 - chance)) if calls else 0.0
+    return {"coverage": calls / len(ys), "calls": calls, "hits": hits,
+            "hit_rate": hits / calls if calls else float("nan"), "chance": chance,
+            "lift": hits / calls - chance if calls else 0.0, "z": z,
+            "p_value": 0.5 * math.erfc(z / math.sqrt(2))}
