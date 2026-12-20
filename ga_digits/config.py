@@ -28,3 +28,15 @@ EMA_FAST, EMA_SLOW = 0.3, 0.05           # speeds used for ema_spread
 SPLIT = (0.6, 0.2, 0.2)                  # training, validation, test shares, in time order
 NOISE_SEED = 12345                       # seed for the control feature
 SAMPLES_CSV = DATA_DIR / "processed" / "dataset1_samples.csv"
+
+# Stage 3: genetic algorithm (settings from the design doc)
+POPULATION = 100          # genomes per generation
+MAX_GENERATIONS = 200     # most generations per run
+PATIENCE = 30             # stop after this many generations with no validation improvement
+TOURNAMENT = 3            # genomes drawn per tournament; the fittest becomes a parent
+CROSSOVER_RATE = 0.8      # share of children made by uniform crossover
+MUTATION_RATE = 0.1       # chance each gene mutates
+ELITES = 2                # best genomes copied unchanged into the next generation
+CONDITION_PENALTY = 0.001 # fitness cost per active condition
+RUNS = 10                 # seeds per experiment, on real data and on known-random ticks
+GA_RUNS_CSV = DATA_DIR / "processed" / "ga_runs.csv"
