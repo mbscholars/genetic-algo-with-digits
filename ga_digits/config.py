@@ -55,3 +55,13 @@ STRONG_VOTES = 3           # net vote that makes a strong GO; 1 to STRONG_VOTES 
 POOL_MAX_GO_RATE = 0.4     # pool rules may say GO on at most this share of training batches,
                            # so a strong GO means rare agreement, not a near-constant bet
 STREAK_K = 2               # back-to-back check: strong GOs right (or wrong) in a row before the next
+
+# Experiment E: a fixed library of rules, watched over time (Sunday's regime view)
+LIBRARY_BATCHES = 160      # the library is bred on the first 160 batches; everything later is watched
+LIBRARY_TRAIN = 60         # each breeding stretch: 60 batches to breed on ...
+LIBRARY_VALIDATION = 20    # ... and 20 to pick the winner on
+LIBRARY_STEP = 20          # stretches start every 20 batches (5 stretches in 160)
+LIBRARY_SEEDS = 4          # rules bred per stretch (up to 20 rules in the library)
+RECORD_CALLS = 20          # a rule's recent record = its last 20 calls
+MIN_RECORD = 10            # no state until a rule has made 10 calls
+Z_ON = 1.0                 # record z >= 1: "on" (follow); z <= -1: "reversed" (bet against)
