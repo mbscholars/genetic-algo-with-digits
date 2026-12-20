@@ -5,6 +5,9 @@ A rule says: IF condition THEN p(no 0 in next batch) = p_true ELSE p_false.
 - Experiment A: one condition per genome.
 - Experiment B: three condition slots, each switched on or off, joined by AND or OR.
   If every switch goes off, one is turned back on at random.
+- Experiment C (GO/HOLD): the same three slots, but no probabilities. When the conditions
+  hold the rule says GO, betting the next batch goes one way (a direction gene: "no 0" or
+  "a 0"); otherwise it says HOLD and makes no call. It is judged only on its GO batches.
 
 A condition is [switch, feature, parameter, operator, threshold]:
 - feature: which feature from the menu (for example gap_last0).
@@ -20,7 +23,8 @@ import re
 
 from .scoring import P_MAX, P_MIN
 
-SLOTS = {"A": 1, "B": 3}
+SLOTS = {"A": 1, "B": 3, "C": 3}
+DIRECTIONS = ("no 0", "a 0")
 MUTATION_STEP = 0.1  # spread of the nudge given to a mutated number gene
 
 
@@ -56,6 +60,7 @@ class Space:
         self.ranges = ranges
         self.experiment = experiment
         self.slots = SLOTS[experiment]
+        self.selective = experiment == "C"
 
     # building
     def random_condition(self, rng):
@@ -67,8 +72,12 @@ class Space:
         if self.slots > 1:
             for c in conditions:
                 c["on"] = rng.random() < 0.5
-        genome = {"conditions": conditions, "combine": rng.choice(("AND", "OR")),
-                  "p_true": rng.uniform(P_MIN, P_MAX), "p_false": rng.uniform(P_MIN, P_MAX)}
+        genome = {"conditions": conditions, "combine": rng.choice(("AND", "OR"))}
+        if self.selective:
+            genome["direction"] = rng.choice(DIRECTIONS)
+        else:
+            genome["p_true"] = rng.uniform(P_MIN, P_MAX)
+            genome["p_false"] = rng.uniform(P_MIN, P_MAX)
         self.repair(genome, rng)
         return genome
 
@@ -92,15 +101,19 @@ class Space:
     def active(self, genome):
         return [c for c in genome["conditions"] if c["on"]]
 
-    def predict(self, genome, rows):
-        """p(y = 1) for each row; rows maps column name to a list of values."""
+    def fires(self, genome, rows):
+        """True for each row where the rule's combined condition holds; rows maps column to values."""
         checks = []
         for c in self.active(genome):
             values, thr = rows[self.column(c)], self.threshold(c)
             checks.append([v <= thr for v in values] if c["op"] == "<=" else [v >= thr for v in values])
         join = all if genome["combine"] == "AND" else any
+        return [join(hold) for hold in zip(*checks)]
+
+    def predict(self, genome, rows):
+        """p(y = 1) for each row (experiments A and B)."""
         p_true, p_false = genome["p_true"], genome["p_false"]
-        return [p_true if join(hold) else p_false for hold in zip(*checks)]
+        return [p_true if hold else p_false for hold in self.fires(genome, rows)]
 
     def describe(self, genome) -> str:
         """The rule in words, e.g. IF gap_last0 >= 12 THEN p(no 0) = 0.31 ELSE 0.19."""
@@ -108,6 +121,8 @@ class Space:
         condition = f" {genome['combine']} ".join(parts)
         if len(parts) > 1:
             condition = f"({condition})"
+        if self.selective:
+            return f"GO (bet: {genome['direction']} in next batch) IF {condition} ELSE HOLD"
         return f"IF {condition} THEN p(no 0) = {genome['p_true']:.3f} ELSE {genome['p_false']:.3f}"
 
     def features(self, genome):
@@ -116,7 +131,7 @@ class Space:
     # breeding
     def crossover(self, a, b, rng):
         """Uniform crossover: each gene comes from either parent with equal chance."""
-        child = {key: copy.deepcopy(rng.choice((a, b))[key]) for key in ("combine", "p_true", "p_false")}
+        child = {key: copy.deepcopy(rng.choice((a, b))[key]) for key in a if key != "conditions"}
         child["conditions"] = [{key: rng.choice((ca, cb))[key] for key in ca}
                                for ca, cb in zip(a["conditions"], b["conditions"])]
         return child
@@ -139,7 +154,11 @@ class Space:
                 c["thr"] = nudge(c["thr"], 0.0, 1.0)
         if self.slots > 1 and rng.random() < rate:
             genome["combine"] = "OR" if genome["combine"] == "AND" else "AND"
-        for key in ("p_true", "p_false"):
+        if self.selective:
             if rng.random() < rate:
-                genome[key] = nudge(genome[key], P_MIN, P_MAX)
+                genome["direction"] = "a 0" if genome["direction"] == "no 0" else "no 0"
+        else:
+            for key in ("p_true", "p_false"):
+                if rng.random() < rate:
+                    genome[key] = nudge(genome[key], P_MIN, P_MAX)
         self.repair(genome, rng)

@@ -85,3 +85,30 @@ def test_mutation_keeps_genes_in_range():
         space.mutate(g, rng, rate=0.5)
         assert 0.01 <= g["p_true"] <= 0.99 and 0.01 <= g["p_false"] <= 0.99
         assert all(0 <= c["thr"] <= 1 and 0 <= c["param"] < 1 for c in g["conditions"])
+
+
+def test_experiment_c_says_go_or_hold_with_a_direction():
+    space, rows = make_space("C")
+    rng = random.Random(4)
+    g = space.random_genome(rng)
+    assert g["direction"] in ("no 0", "a 0") and "p_true" not in g
+    g["conditions"] = [{"on": True, "feature": 1, "param": 0, "op": ">=", "thr": 0.5},
+                       {"on": False, "feature": 0, "param": 0, "op": "<=", "thr": 0.0},
+                       {"on": False, "feature": 0, "param": 0, "op": "<=", "thr": 0.0}]
+    g["direction"] = "no 0"
+    fires = space.fires(g, rows)
+    assert not fires[49] and fires[50]
+    assert space.describe(g) == "GO (bet: no 0 in next batch) IF gap_last0 >= 50 ELSE HOLD"
+
+
+def test_experiment_c_breeds_and_mutates_its_direction():
+    space, _ = make_space("C")
+    rng = random.Random(5)
+    a, b = space.random_genome(rng), space.random_genome(rng)
+    child = space.crossover(a, b, rng)
+    assert set(child) == {"conditions", "combine", "direction"}
+    seen = set()
+    for _ in range(100):
+        space.mutate(child, rng, rate=0.5)
+        seen.add(child["direction"])
+    assert seen == {"no 0", "a 0"}
