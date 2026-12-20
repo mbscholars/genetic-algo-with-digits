@@ -32,6 +32,7 @@ import json
 import os
 import random
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
@@ -153,8 +154,17 @@ def rest(method: str, path: str, token: str, app_id: str | None):
         headers["Deriv-App-ID"] = app_id
     request = urllib.request.Request(API + path, method=method, headers=headers,
                                      data=b"{}" if method == "POST" else None)
-    with urllib.request.urlopen(request, timeout=20) as reply:
-        return json.load(reply)
+    try:
+        with urllib.request.urlopen(request, timeout=20) as reply:
+            return json.load(reply)
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", "replace")[:500].replace(token, "<token>")
+        hints = {401: "the token was not accepted: check it is a personal access token for the new Deriv API "
+                      "and that DERIV_APP_ID is set",
+                 403: "the token lacks the 'trade' permission"}
+        raise SystemExit(f"Deriv refused {method} {path}: HTTP {err.code}. Deriv says: {body or '(nothing)'}\n"
+                         f"Likely cause: {hints.get(err.code, 'see the message above')}. "
+                         f"App id sent: {'yes' if app_id else 'no (DERIV_APP_ID is empty)'}. Nothing was traded.")
 
 
 def demo_socket_url(token: str, app_id: str | None):
