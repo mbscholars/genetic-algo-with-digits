@@ -142,4 +142,6 @@ python -m ga_digits.ga --combine --walk-forward
 It breeds a pool of 10 GO/HOLD rules. On each batch every rule whose conditions hold votes for its
 bet (+1 for no 0, -1 for a 0). A net vote of 3 or more is a strong GO, 1 or 2 a weak GO, 0 a HOLD.
 Each level is judged on its own GO calls, two-sided, against the same pipeline on random digits.
-Results go to `data/processed/ga_combined.csv`.
+Each pool rule must say GO on 20% to 40% of training batches, so a strong GO is rare agreement.
+A back-to-back check also scores the strong GO that follows 2 strong GOs that were all right, or
+all wrong (set by `STREAK_K` in `config.py`). Results go to `data/processed/ga_combined.csv`.
