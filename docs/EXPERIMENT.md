@@ -58,6 +58,7 @@ A feature is one number that sums up the past, and each feature is a question we
 | Level | `zero_z_raw_W` | How unusual the share of 0s is in the last 1,000 raw ticks, as a z-score: 0 = normal (10%), −2 = unusually few | When 0s have been rare, does the stream “catch up”? |
 | Recency | `gap_last0` | How many stored digits since the last 0 | Is a 0 “due” after a long wait? |
 | Recency | `dry_streak` | How many batches in a row had no 0 | Same question as the gap, counted in batches; keep one of the two |
+| Recency | `zero_streak` | How many batches in a row had a 0, with 0 or 1 batch without a 0 allowed inside the run (added in stage 3) | Do 0s keep coming batch after batch, with only the odd break? |
 | Momentum | `ema_zero` | A running score that rises when batches have a 0 and fades when they don’t; how fast it fades (α) is a gene | Do 0s come in clusters? |
 | Momentum | `ema_spread` | A fast running score minus a slow one: positive means 0s are picking up, negative means fading | Is the trend speeding up or turning around? |
 | Barrier | `four_rate_raw_W` | Share of 4s in the last 1,000 raw ticks | Does it matter how often the barrier fires? |
@@ -252,6 +253,28 @@ Each genome has three condition slots. A switch gene turns each slot on or off, 
 
 If mutation switches every slot off, one slot is switched back on at random, so a genome always uses at least one feature.
 
+### Experiment C: GO/HOLD (added in stage 3)
+
+Edges, if they exist, may be short-lived and not show up all the time. Experiment C looks for
+moments rather than a rule that works on every batch: when its conditions line up it says GO,
+betting the next batch goes one way; otherwise it says HOLD and makes no call.
+
+| Gene | What it holds |
+| --- | --- |
+| slot 1 to 3 | The same switchable conditions as in Experiment B |
+| combine | AND or OR |
+| direction | What GO bets on: "no 0" in the next batch (chance 20.6%) or "a 0" (chance 79.4%) |
+
+Fitness is the z-score of the GO calls: how far the GO hit rate sits above chance, weighed by the
+number of calls, minus 0.1 per active condition. A rule must say GO on at least 20% of training
+batches. Because a search that picks its own moments always finds some that looked good by luck,
+the random-digit noise floor decides whether a GO rule counts.
+
+**Walk-forward:** a rule is bred on 120 samples, picked on the next 40 and judged on the 40 right
+after; the window then slides forward by 40. If an edge comes and goes, rules bred on recent data
+should beat chance in the window that follows more often than the same walk-forward does on
+known-random digits.
+
 ### Shared settings
 
 | Setting | Value | Why |
@@ -308,7 +331,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 | 0 Setup | `main` | Done |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested; first real fetch run, but Deriv's public endpoint keeps only about 24 hours (43,326 ticks) |
 | 2 Features | `stage-2-features` | Built and tested; latest real run gives 289 samples (58 test rows), too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` | Built and tested; first run on 289 samples: no edge |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested, experiments A, B, C and walk-forward; no edge on 289 samples, weak walk-forward hints |
 
 ### Stage 0: setup (`main`)
 
@@ -353,6 +376,12 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 3. `feat(ga): add the evolution loop with validation-based early stopping`: population 100, up to 200 generations, stop after 30 without validation improvement, tournament of 3, crossover 80%, mutation 10% per gene, elitism 2, 0.001 per active condition.
 4. `feat(ga): run both experiments on real data and known-random ticks`: `python -m ga_digits.ga`, 10 seeds each, random runs on fresh `secrets` digit streams of the same length; noise floor = 95th percentile of random test skill; results in `data/processed/ga_runs.csv`. 56 tests in total.
 5. `docs: document stage 3 and the first GA run`.
+6. `feat(ga): add GO/HOLD scoring for selective rules`: judged only on GO batches: coverage, hits, hit rate against chance, lift, z-score.
+7. `feat(ga): add experiment C, a GO/HOLD rule with a direction gene`.
+8. `feat(features): add zero_streak, batches with a 0 in a row`: Sunday's idea that 0s run across batches with few breaks; 19 features now.
+9. `feat(ga): evolve experiment C on the z-score of its GO calls`: GO on at least 20% of training rows; 0.1 per active condition.
+10. `feat(ga): add experiment C and walk-forward windows to the runner`: `--walk-forward`; 67 tests in total.
+11. `docs: document experiment C and walk-forward`.
 
 ## Findings
 
@@ -360,6 +389,8 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Stage 3 experiment C walk-forward: 3 windows, 10 seeds, plus 10 random walks | 289 real samples (windows: train 120, validation 40, test 40); random walks on 44,613 known-random ticks each | Weak hints, not evidence. Pooled GO calls over the test windows: real walks above the noise floor (z +1.01) 2 of 10 (best: 32 of 36 right, 88.9% vs 74.5% chance, z +2.13); single windows above their floor (z +1.40) 4 of 30, against about 5% by luck | The 10 real seeds reuse the same 3 test windows of 40 samples, so they are not 10 independent tries; 10 random walks give only a rough floor. Window 2 failed in seed 1 (6 of 13 right). Rerun when more snapshots add windows |
+| 2026-12-20 | Stage 3 experiment C (GO/HOLD), fixed split, 10 seeds plus 10 random runs | 289 real samples (test 58), 19 features with zero_streak | No edge. Real runs above the noise floor (GO z +1.48): 0 of 10. Every real rule bet "a 0" and did worse than chance on test: 251 of 357 pooled GO calls right (70.3% vs 79.4%) | The test block had unusually few 0s: no-0 batches 27.6% in test against 15.5% in validation and 19.7% in training. A swing that size in 58 batches is within what random digits produce, and the rules bred on earlier rows did not see it coming |
 | 2026-12-20 | Stage 3 first GA run: A and B, 10 seeds each, plus 10 random runs each | 289 real samples (train 173, validation 58, test 58) from 2 snapshots; random runs on 44,613 known-random ticks each | No edge. Real runs above the noise floor: A 0 of 10 (floor +0.064), B 0 of 10 (floor +0.017). Mean test log-loss skill real A -0.014, B -0.074 (random A -0.088, B -0.143). Mean test Brier skill real A -0.010, B -0.051; mean test ECE A 0.092, B 0.119 | The "no edge" pattern: chosen features change from run to run (ema_spread most often: 2 of 10 in A, 4 of 10 in B), the noise feature was picked in 3 real runs, and B mostly kept one condition. 58 test rows can only rule out a large edge; rerun as snapshots add data |
 | 2026-12-20 | Stage 2 run on merged snapshots | 44,613 real ticks from 2 snapshots | 289 samples (train 173, validation 58, test 58); y = 1 in 20.4% (expected 20.6%) | Same look-alike pairs: zero_rate_k3 ~ zero_rate_k4 (0.90); gap_last0 ~ dry_streak (0.93); ema_spread ~ ema_zero_a2 (0.92), ~ ema_zero_a3 (0.98), ~ ema_zero_a5 (0.97) |
 | 2026-12-20 | Stage 1 second snapshot and merge | 2 real snapshots (43,326 + 43,201 ticks, overlapping by about 23 hours) | All shared ticks agree; merged stream 44,613 ticks over 24.8 hours; 0 share 9.70%, chi-square 14.04 (uniform at 5%) | First test of write-once snapshots on real data |

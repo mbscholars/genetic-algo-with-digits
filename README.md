@@ -81,6 +81,7 @@ the label `y` (1 = no 0 in the batch) and a `split` column (60% train, 20% valid
 | `zero_z_raw_W` | How unusual the share of 0s is in the last 1,000 raw ticks (z-score; 0 = normal 10%) |
 | `gap_last0` | Stored digits since the last 0 |
 | `dry_streak` | Batches in a row without a 0 |
+| `zero_streak_b0`, `zero_streak_b1` | Batches in a row with a 0; `_b1` lets one batch without a 0 interrupt the run |
 | `ema_zero_a05`..`a5` | Running score of batches with a 0, at speeds 0.05 to 0.5 (the genome picks one) |
 | `ema_spread` | Fast running score (0.3) minus slow one (0.05) |
 | `four_rate_raw_W` | Share of 4s in the last 1,000 raw ticks |
@@ -104,6 +105,10 @@ It evolves rules of the form IF condition THEN p(no 0 in next batch) = p_true EL
 
 - Experiment A: one condition, such as `gap_last0 >= 12`.
 - Experiment B: up to three conditions joined by AND or OR.
+- Experiment C (GO/HOLD): up to three conditions; when they hold the rule says GO, betting the
+  next batch has no 0 or has a 0 (the rule picks), otherwise HOLD. It is judged only on its GO
+  calls: how often they are right against chance (20.6% for no 0, 79.4% for a 0), and it must
+  say GO on at least 20% of training batches.
 
 Rules breed on the training rows and the winner is picked on the validation rows; the test rows
 score it once. Fitness is log-loss skill against the random base rate (0.2059): above 0 beats
@@ -111,3 +116,15 @@ knowing the base rate. Each experiment runs 10 times with different seeds, then 
 known-random ticks to measure the skill luck alone produces. A real result counts only if its
 test skill beats the 95th percentile of those random runs. Every winning rule is saved to
 `data/processed/ga_runs.csv`. Settings are in `ga_digits/config.py`.
+
+Edges may be short-lived, so experiment C can also run in sliding time windows:
+
+```
+python -m ga_digits.ga --walk-forward
+```
+
+A GO rule is bred on 120 samples, picked on the next 40 and judged on the 40 right after; then the
+window slides forward 40 and a fresh rule is bred. Following each window's GO signal in turn gives
+pooled GO calls, compared with chance and with the same walk-forward on known-random digits.
+Results go to `data/processed/ga_walk_forward.csv`. It needs at least 200 samples, and gains a
+window for every 40 more.

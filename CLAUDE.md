@@ -36,7 +36,7 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
 | --- | --- | --- |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. Run `python -m ga_digits.fetch` at least once every 24 hours (about 7 days to 300,000 ticks); each run adds a snapshot to `data/raw` |
 | 2 Features | `stage-2-features` | Built and tested (32 tests). Latest real run: 289 samples (58 test rows) from 2 snapshots, too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` | Built and tested (56 tests). Run `python -m ga_digits.ga` after samples. First run (289 samples): no edge, 0 of 10 runs above the noise floor in A and B |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested (67 tests): experiments A, B and C (GO/HOLD), plus `--walk-forward` for C. Run `python -m ga_digits.ga` after samples. On 289 samples: no edge in A, B or C on the fixed split; walk-forward gave weak hints only (see Findings) |
 
 ## Open decisions from stage 2
 Look-alike features on test data (correlation > 0.9): `gap_last0` ~ `dry_streak` (0.92);
@@ -50,6 +50,12 @@ pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): th
 - Experiment A: genome = [feature, parameter, operator (<= or >=), threshold, p_true, p_false].
 - Experiment B: 3 condition slots, each [switch on/off, feature, parameter, operator, threshold],
   plus combine (AND/OR), p_true, p_false. If all switches go off, turn one back on at random.
+- Experiment C (added at Sunday's request, 2026-12-20): GO/HOLD. Same 3 slots plus a direction
+  gene ("no 0" or "a 0"); GO when the conditions hold, else HOLD. Fitness = z-score of the GO
+  hit rate against chance, minus 0.1 per active condition; GO on at least 20% of training rows.
+  Sunday's view: edges are short-lived, so also run it walk-forward (breed 120 samples, pick on
+  40, judge on the next 40, slide by 40). Feature `zero_streak` (batches with a 0 in a row,
+  0 or 1 break allowed) added for Sunday's idea that 0s run across batches.
 - Threshold ranges per feature: derive from the training rows (e.g. 1st to 99th percentile).
 - Population 100; up to 200 generations, stop after 30 with no validation improvement;
   tournament of 3; crossover 80% (uniform, gene by gene); mutation 10% per gene; elitism 2.
