@@ -156,4 +156,19 @@ python -m ga_digits.ga --regime --test-after 295
 It breeds a library of up to 20 rules once, on the first 160 batches, then paper-trades every rule
 on every later batch. A rule whose last 20 calls beat chance clearly (z >= 1) is "on" and gets
 followed; one clearly worse (z <= -1) is "reversed" and gets bet against. Each batch is GO with the
-rule most in charge, or HOLD. Results go to `data/processed/ga_regime.csv`. Results go to `data/processed/ga_combined.csv`.
+rule most in charge, or HOLD. Results go to `data/processed/ga_regime.csv`.
+
+### Watchlist
+
+10 genomes are frozen in `data/watchlist.json` (never changed). After each fetch:
+
+```
+python -m ga_digits.fetch
+python -m ga_digits.filter
+python -m ga_digits.samples
+python -m ga_digits.watchlist
+```
+
+The last command scores each frozen genome only on batches that started after the freeze, and
+shows its precision (how often its GO calls were right) next to chance and next to always making
+the same bet on those batches. Results go to `data/processed/ga_combined.csv`.

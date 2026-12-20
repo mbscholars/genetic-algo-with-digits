@@ -313,6 +313,20 @@ calls (z against chance, from 10 calls on). Record z >= 1: **on** (follow it); z
 most clearly in charge, HOLD when none is. If regimes exist, on and reversed calls beat chance
 more than random digits allow. All settings were fixed before the first run.
 
+### Watchlist: frozen genomes, judged only on new batches (added in stage 3)
+
+Some genomes looked better than chance, but about 5 of 200 do so by luck (random-digit libraries
+showed 3). To settle it fairly, 10 genomes were frozen on 2026-12-20 at 14:35 UTC into
+`data/watchlist.json` (in git, written once, never changed) as plain rules: column, operator,
+threshold, AND/OR, bet. `python -m ga_digits.watchlist` scores each one only on batches that start
+after 14:04 UTC (decided by tick time) and shows its precision next to chance (20.6% / 79.4%) and
+next to always making the same bet on the same new batches. A genome earns trust only if it stays
+above both, z of 2 or more, on about 50 or more calls.
+
+Frozen: W1 to W3 are the three genomes that beat chance on batches 167 to 295; W4 to W10 are the
+next furthest from chance either way on batches 167 to 324, reversed where they were reliably
+wrong. W4 to W9 are mostly one idea (after few 0s lately, bet a 0), so they will move together.
+
 ### Shared settings
 
 | Setting | Value | Why |
@@ -439,6 +453,9 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 28. `feat(ga): run experiment E from the runner`: `--regime`, results in `data/processed/ga_regime.csv`.
 29. `fix(ga): read batch ids as numbers in experiment E's new-batches line`. 87 tests in total.
 30. `docs: document experiment E and its first run`.
+31. `feat(ga): add a watchlist of frozen genomes, judged only on new batches`: `watchlist.py`. 92 tests in total.
+32. `chore(data): freeze the first watchlist of 10 genomes`: `data/watchlist.json`.
+33. `docs: document the watchlist`.
 
 ## Findings
 
@@ -446,6 +463,7 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Genome check: all 200 experiment E rules (10 libraries) scored on unseen batches 167 to 295, plus 200 rules from random-digit libraries; then the 10-genome watchlist frozen | 318 samples | Real: 3 rules clearly above chance (z >= 1.96), 0 clearly below; random digits: 0 above, 3 below; luck alone gives about 5 each way. The 3 above-chance rules on the 29 new batches: 1/8, 6/9 and 2/10 right (at or below chance) | No genome is reliably better than chance yet. Sunday sees edges in the above-chance genomes, so they and 7 others are frozen in the watchlist and tracked on new batches only, against chance and against always making the same bet |
 | 2026-12-20 | Stage 3 experiment E (rules that take turns), 10 seeds plus 10 random runs, `--test-after 295` | 318 samples; library on batches 7 to 166, watched on the next 158 | Following on rules: 919 calls, 57.1% right vs 64.6% chance (6 of 10 runs below the floor |z| 1.73). Betting against reversed rules: 803 calls, 35.6% vs 42.3% (0 of 10 beyond the floor |z| 3.72). Decisions: 916 calls, 52.6% vs 57.6% (2 of 10 below). Each batch counted once: 208 batches, 54.8% vs 54.8% (z 0.00); new batches only: 52 batches, 50.0% vs 50.0%. 73 batches were bet both ways by different runs | No sign that following the rule in charge works. If anything the opposite: a rule that had been doing well tended to do worse next, and one doing badly tended to recover. That came mostly from batches 240 to 319 (the late few-0s stretch and after) and is shared by all 10 runs, so it is closer to one event than to 10 results. The random floors also moved a lot between two identical runs (on: 2.90 then 1.73), so 10 random runs make a rough floor. Libraries differ between seeds (73 batches bet both ways). Needs many more days |
 | 2026-12-20 | Bounce-back lead tested on new batches only: experiment D, `--test-after 295`, pools bred on batches 136 to 295, judged on the 29 new batches 296 to 324; 10 seeds plus 10 random runs | 318 samples (29 new, 17% no 0) | After 2 wrong, each batch once: 9 separate batches, 4 right (44.4% vs 38.9% local chance, z +0.45); random 23.8% vs 23.3%. After 2 right: 11 batches, 54.5% vs 65.3%. Strong GO overall: 51.2% vs 49.3% chance, 1 above and 1 below the floor of 10 | The lead did not repeat on fresh batches. 9 batches is very few, so a small effect cannot be ruled out, but the 9-in-10 rate seen before is very unlikely to be real (4 or fewer right of 9 has about a 0.1% chance if the true rate were 90%). Status: no edge found; keep testing on each new fetch |
 | 2026-12-20 | Recheck of the bounce-back lead: experiment D back-to-back, each batch counted once, against each block's own 0 rate; fixed split and walk-forward, 10 seeds plus 10 random runs each | 289 real samples | After 2 wrong, fixed split: 24 calls were 16 separate batches, 56.2% right vs 47.0% local chance (z +0.83). Walk-forward: 19 calls were 10 separate batches, 9 right (90.0% vs 52.6%, z +2.78). Random digits: 21.0% vs 21.4% and 23.5% vs 23.0%, so the local chance is fair. After 2 right: 55.6% vs 60.0% and 76.5% vs 72.0%, nothing | The lead shrinks but does not vanish: it fades on the fixed split and holds on 10 batches in walk-forward. It was found and rechecked on the same data, so only new batches can confirm it. Next check: the same count on batches from future fetches only |
