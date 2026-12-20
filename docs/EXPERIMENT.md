@@ -301,6 +301,18 @@ of wins or misses tells you whether to go or hold next. The runner also repeats 
 each batch counted once across runs, against a local chance: how often the same bet was right on
 the other batches of the same block.
 
+### Experiment E: rules that take turns (added in stage 3)
+
+From Sunday's manual trading: an approach works for a while, stops while a different one takes
+over, and comes back later; the skill is to keep watching and spot the handover. E breeds a
+library of up to 20 GO/HOLD rules once (experiment C, selective), on 5 stretches of the first 160
+batches (60 to breed, 20 to pick, starting every 20), and keeps them fixed. Every rule is then
+paper-traded on every later batch. Each call carries the rule's record over its previous 20
+calls (z against chance, from 10 calls on). Record z >= 1: **on** (follow it); z <= -1:
+**reversed** (bet against it); otherwise **waiting**. Decision per batch: GO with the firing rule
+most clearly in charge, HOLD when none is. If regimes exist, on and reversed calls beat chance
+more than random digits allow. All settings were fixed before the first run.
+
 ### Shared settings
 
 | Setting | Value | Why |
@@ -357,7 +369,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 | 0 Setup | `main` | Done |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested; first real fetch run, but Deriv's public endpoint keeps only about 24 hours (43,326 ticks) |
 | 2 Features | `stage-2-features` | Built and tested; latest real run gives 289 samples (58 test rows), too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` | Built and tested, experiments A, B, C, D and walk-forward; on 289 samples only one time-specific swing, no consistent signal |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested, experiments A to E and walk-forward; no edge so far, including on new batches |
 
 ### Stage 0: setup (`main`)
 
@@ -423,6 +435,10 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 24. `chore(data): add today's 14:06 UTC tick snapshot`: 29 new batches (296 to 324); the 289 old samples are unchanged.
 25. `feat(ga): judge experiment D on new batches only`: `--test-after BATCH_ID`, breed on the last 160 old batches, test on the new ones. 80 tests in total.
 26. `docs: log the bounce-back test on new batches`.
+27. `feat(ga): add experiment E, rules that take turns`: `regime.py` (library, watch, state, decide, persistence).
+28. `feat(ga): run experiment E from the runner`: `--regime`, results in `data/processed/ga_regime.csv`.
+29. `fix(ga): read batch ids as numbers in experiment E's new-batches line`. 87 tests in total.
+30. `docs: document experiment E and its first run`.
 
 ## Findings
 
@@ -430,6 +446,7 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Stage 3 experiment E (rules that take turns), 10 seeds plus 10 random runs, `--test-after 295` | 318 samples; library on batches 7 to 166, watched on the next 158 | Following on rules: 919 calls, 57.1% right vs 64.6% chance (6 of 10 runs below the floor |z| 1.73). Betting against reversed rules: 803 calls, 35.6% vs 42.3% (0 of 10 beyond the floor |z| 3.72). Decisions: 916 calls, 52.6% vs 57.6% (2 of 10 below). Each batch counted once: 208 batches, 54.8% vs 54.8% (z 0.00); new batches only: 52 batches, 50.0% vs 50.0%. 73 batches were bet both ways by different runs | No sign that following the rule in charge works. If anything the opposite: a rule that had been doing well tended to do worse next, and one doing badly tended to recover. That came mostly from batches 240 to 319 (the late few-0s stretch and after) and is shared by all 10 runs, so it is closer to one event than to 10 results. The random floors also moved a lot between two identical runs (on: 2.90 then 1.73), so 10 random runs make a rough floor. Libraries differ between seeds (73 batches bet both ways). Needs many more days |
 | 2026-12-20 | Bounce-back lead tested on new batches only: experiment D, `--test-after 295`, pools bred on batches 136 to 295, judged on the 29 new batches 296 to 324; 10 seeds plus 10 random runs | 318 samples (29 new, 17% no 0) | After 2 wrong, each batch once: 9 separate batches, 4 right (44.4% vs 38.9% local chance, z +0.45); random 23.8% vs 23.3%. After 2 right: 11 batches, 54.5% vs 65.3%. Strong GO overall: 51.2% vs 49.3% chance, 1 above and 1 below the floor of 10 | The lead did not repeat on fresh batches. 9 batches is very few, so a small effect cannot be ruled out, but the 9-in-10 rate seen before is very unlikely to be real (4 or fewer right of 9 has about a 0.1% chance if the true rate were 90%). Status: no edge found; keep testing on each new fetch |
 | 2026-12-20 | Recheck of the bounce-back lead: experiment D back-to-back, each batch counted once, against each block's own 0 rate; fixed split and walk-forward, 10 seeds plus 10 random runs each | 289 real samples | After 2 wrong, fixed split: 24 calls were 16 separate batches, 56.2% right vs 47.0% local chance (z +0.83). Walk-forward: 19 calls were 10 separate batches, 9 right (90.0% vs 52.6%, z +2.78). Random digits: 21.0% vs 21.4% and 23.5% vs 23.0%, so the local chance is fair. After 2 right: 55.6% vs 60.0% and 76.5% vs 72.0%, nothing | The lead shrinks but does not vanish: it fades on the fixed split and holds on 10 batches in walk-forward. It was found and rechecked on the same data, so only new batches can confirm it. Next check: the same count on batches from future fetches only |
 | 2026-12-20 | Stage 3 experiment D walk-forward with selective pool and back-to-back check, 10 seeds plus 10 random walks | 289 real samples, 3 windows | Strong GO now on about a third of test batches (was 80%). Strong GO: 0 of 10 beyond the floor |z| 1.54; pooled 75.0% vs 74.1% chance; same window pattern as before (+, +, then - in window 2). Weak GO: 1 above, 1 below of 10. After 2 right: 186 calls, 76.9% vs 75.6% chance, nothing beyond the floor. After 2 wrong: 19 calls, 18 right (94.7% vs 63.9% chance, pooled z +3.32), 3 of 9 runs above the floor | The after-wrong result points the same way as the fixed split (a miss streak is followed by a hit: a bounce-back, not an "edge switched off"). But it rests on 1 to 3 calls per run, and all 10 runs judge the same test batches with similar pools, so the 19 calls are far from 19 independent cases. A lead to recheck as data grows, not a finding |

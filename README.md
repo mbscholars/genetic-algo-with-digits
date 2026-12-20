@@ -145,4 +145,15 @@ Each level is judged on its own GO calls, two-sided, against the same pipeline o
 Each pool rule must say GO on 20% to 40% of training batches, so a strong GO is rare agreement.
 A back-to-back check also scores the strong GO that follows 2 strong GOs that were all right, or
 all wrong (set by `STREAK_K` in `config.py`). Add `--test-after BATCH_ID` to breed only on batches up
-to that id and judge only the newer ones (use it after a fetch to test a lead on fresh batches). Results go to `data/processed/ga_combined.csv`.
+to that id and judge only the newer ones (use it after a fetch to test a lead on fresh batches).
+
+Experiment E tests the idea that rules take turns:
+
+```
+python -m ga_digits.ga --regime --test-after 295
+```
+
+It breeds a library of up to 20 rules once, on the first 160 batches, then paper-trades every rule
+on every later batch. A rule whose last 20 calls beat chance clearly (z >= 1) is "on" and gets
+followed; one clearly worse (z <= -1) is "reversed" and gets bet against. Each batch is GO with the
+rule most in charge, or HOLD. Results go to `data/processed/ga_regime.csv`. Results go to `data/processed/ga_combined.csv`.
