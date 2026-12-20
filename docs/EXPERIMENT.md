@@ -337,6 +337,8 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 4. `docs: document stage 2 feature samples`.
 5. to 7. The stage 1 commits 6 to 8 above (endpoint fix, early stop, docs), cherry-picked from `stage-1-data-input`. 24 tests in total.
 8. `docs: log the first real stage 2 run`.
+9. and 10. The stage 1 commits 9 and 10 above (append mode and its docs), cherry-picked from `stage-1-data-input`. 27 tests in total.
+11. `docs: log the append commits on stage 2`.
 
 ## Findings
 
