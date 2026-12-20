@@ -1,9 +1,10 @@
 """Settings shared across the project."""
 from pathlib import Path
 
-# Deriv WebSocket API. 1089 is Deriv's public test app id; swap in your own registered id if you have one.
-DERIV_APP_ID = 1089
-DERIV_WS_URL = f"wss://ws.derivws.com/websockets/v3?app_id={DERIV_APP_ID}"
+# Deriv's public options WebSocket: market data such as ticks_history, no app id or login needed.
+# The old wss://ws.derivws.com/websockets/v3 address stopped resolving in December 2026.
+# This endpoint keeps only about the last 24 hours of R_100 ticks.
+DERIV_WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public"
 
 SYMBOL = "R_100"          # Volatility 100 Index
 DEFAULT_PIP_SIZE = 2      # R_100 quotes have 2 decimal places; the API's pip_size overrides this
