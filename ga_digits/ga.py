@@ -42,8 +42,8 @@ from collections import Counter
 from pathlib import Path
 
 from .config import (DATA_DIR, GA_RUNS_CSV, MERGED_TICKS_CSV, POOL_SIZE, RUNS, SAMPLES_CSV,
-                     STRONG_VOTES, WALK_TEST, WALK_TRAIN, WALK_VALIDATION)
-from .combine import LEVELS, pool_levels, run_combined
+                     STREAK_K, STRONG_VOTES, WALK_TEST, WALK_TRAIN, WALK_VALIDATION)
+from .combine import LEVELS, STREAKS, pool_levels, run_combined
 from .evolve import SPLITS, evolve, scores, split_columns
 from .filter import barrier_filter
 from .genome import Space, feature_menu, threshold_ranges
@@ -261,11 +261,15 @@ def describe_levels(levels) -> str:
                          f"chance {s['expected_rate']:.0%}), z {s['z']:+.2f}")
         else:
             parts.append(f"{level} GO never")
+    for name in STREAKS:
+        s = levels[name]
+        label = name.replace("_", " ")
+        parts.append(f"{label} {s['hits']}/{s['calls']}" if s["calls"] else f"{label} -")
     return " | ".join(parts)
 
 
 def flatten(levels):
-    return {f"{level}_{k}": v for level in LEVELS for k, v in levels[level].items()
+    return {f"{level}_{k}": v for level in LEVELS + STREAKS for k, v in levels[level].items()
             if k not in ("expected", "variance")}
 
 
@@ -283,6 +287,20 @@ def combined_summary(summary):
         strong = sum(abs(lv["strong"]["z"]) for lv in summary[name]) / len(summary[name])
         weak = sum(abs(lv["weak"]["z"]) for lv in summary[name]) / len(summary[name])
         print(f"  {name:<6}: average distance from chance |z|: strong {strong:.2f}, weak {weak:.2f}")
+    print(f"\nBack-to-back: the strong GO that follows {STREAK_K} strong GOs in a row that were all "
+          f"right (or all wrong).")
+    for name in STREAKS:
+        real_z = [lv[name]["z"] for lv in summary["real"] if lv[name]["calls"]]
+        random_z = [lv[name]["z"] for lv in summary["random"] if lv[name]["calls"]]
+        calls = pool_levels([lv[name] for lv in summary["real"]])
+        label = name.replace("_", " ")
+        if not calls["calls"] or not random_z:
+            print(f"  {label:<11}: too few strong GOs in a row to check")
+            continue
+        floor, above, below = beyond_floor(real_z, random_z)
+        print(f"  {label:<11}: real calls together: {calls['calls']}, right {calls['hit_rate']:.1%} vs "
+              f"{calls['expected_rate']:.1%} chance, z {calls['z']:+.2f} | noise floor |z| {floor:.2f}: "
+              f"{above} above, {below} below, of {len(real_z)} runs with such calls")
 
 
 def combined_fixed(args, real, n_ticks):
@@ -293,10 +311,11 @@ def combined_fixed(args, real, n_ticks):
         for seed in range(1, args.runs + 1):
             samples = real if data_name == "real" else random_samples(n_ticks)
             result = run_combined(samples, seed)
-            summary[data_name].append(result["levels"])
-            rows.append({"data": data_name, "seed": seed} | flatten(result["levels"])
+            both = result["levels"] | result["streaks"]
+            summary[data_name].append(both)
+            rows.append({"data": data_name, "seed": seed} | flatten(both)
                         | {"pool": " || ".join(result["pool"])})
-            print(f"{data_name:<6} seed {seed:2d}: {describe_levels(result['levels'])}", flush=True)
+            print(f"{data_name:<6} seed {seed:2d}: {describe_levels(both)}", flush=True)
     write_results(rows, args.combined_out)
     combined_summary(summary)
     print(f"\nSaved {len(rows)} runs to {args.combined_out}")
@@ -317,10 +336,12 @@ def combined_walk_forward(args, real, n_ticks):
             per_window = []
             for w, start in enumerate(walk_forward_windows(len(samples))):
                 result = run_combined(label_window(samples, start), seed)
-                per_window.append(result["levels"])
+                both = result["levels"] | result["streaks"]
+                per_window.append(both)
                 rows.append({"data": data_name, "seed": seed, "window": w, "start": start}
-                            | flatten(result["levels"]) | {"pool": " || ".join(result["pool"])})
-            pooled_levels = {level: pool_levels([lv[level] for lv in per_window]) for level in LEVELS}
+                            | flatten(both) | {"pool": " || ".join(result["pool"])})
+            pooled_levels = {level: pool_levels([lv[level] for lv in per_window])
+                             for level in LEVELS + STREAKS}
             summary[data_name].append(pooled_levels)
             strong_windows = [lv["strong"]["z"] for lv in per_window if lv["strong"]["calls"]]
             one_sided[data_name].append(len(strong_windows) > 1 and consistency(strong_windows) == 1)
