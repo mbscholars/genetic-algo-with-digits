@@ -32,6 +32,17 @@ python -m pytest
 The public endpoint keeps only about the last 24 hours (about 43,000 ticks), so the fetch stops
 early there.
 
+To build a longer history, run this at least once every 24 hours (about 7 days for 300,000 ticks):
+
+```
+python -m ga_digits.fetch --append
+```
+
+`--append` fetches back to the newest saved tick and merges by epoch. If more than about 24 hours
+have passed, Deriv no longer holds the ticks in between, so it refuses and writes nothing: a hole
+would make the filter pair a 4 with a digit that did not follow it. Rerun `filter` (and `samples`)
+after each append.
+
 **Why 0 seemed missing:** Deriv sends prices as JSON numbers, so 1234.50 arrives as 1234.5 and the
 trailing 0 is dropped. Every price is padded back to the symbol's pip size (2 decimals for R_100)
 before the last digit is taken, which restores the 0s. Expect 0 to be about 10% of last digits.
