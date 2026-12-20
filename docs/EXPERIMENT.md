@@ -297,7 +297,9 @@ training rows (`POOL_MAX_GO_RATE`), so a strong GO means rare agreement, not a c
 **Back-to-back check:** strong GO calls are taken in time order; the call after 2 strong GOs that
 were all right ("after right") and after 2 that were all wrong ("after wrong") are each scored
 against chance and against random digits. The idea (Sunday's): if edges switch on and off, a run
-of wins or misses tells you whether to go or hold next.
+of wins or misses tells you whether to go or hold next. The runner also repeats the check with
+each batch counted once across runs, against a local chance: how often the same bet was right on
+the other batches of the same block.
 
 ### Shared settings
 
@@ -415,6 +417,9 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 18. `feat(ga): check whether strong GOs that win in a row keep winning`: `streak_scores`, after 2 right / after 2 wrong (`STREAK_K`).
 19. `feat(ga): show the back-to-back check when experiment D runs`. 77 tests in total.
 20. `docs: log the selective pool and back-to-back runs`.
+21. `feat(ga): remember which batches the back-to-back check bet on`: `streak_calls`, `distinct_calls`, local chance per block.
+22. `feat(ga): show the back-to-back result with each batch counted once`. 79 tests in total.
+23. `docs: log the count-each-batch-once recheck`.
 
 ## Findings
 
@@ -422,6 +427,7 @@ Record every run here, newest first. A result counts only if its test skill beat
 
 | Date | Stage / run | Data | Result | Notes |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | Recheck of the bounce-back lead: experiment D back-to-back, each batch counted once, against each block's own 0 rate; fixed split and walk-forward, 10 seeds plus 10 random runs each | 289 real samples | After 2 wrong, fixed split: 24 calls were 16 separate batches, 56.2% right vs 47.0% local chance (z +0.83). Walk-forward: 19 calls were 10 separate batches, 9 right (90.0% vs 52.6%, z +2.78). Random digits: 21.0% vs 21.4% and 23.5% vs 23.0%, so the local chance is fair. After 2 right: 55.6% vs 60.0% and 76.5% vs 72.0%, nothing | The lead shrinks but does not vanish: it fades on the fixed split and holds on 10 batches in walk-forward. It was found and rechecked on the same data, so only new batches can confirm it. Next check: the same count on batches from future fetches only |
 | 2026-12-20 | Stage 3 experiment D walk-forward with selective pool and back-to-back check, 10 seeds plus 10 random walks | 289 real samples, 3 windows | Strong GO now on about a third of test batches (was 80%). Strong GO: 0 of 10 beyond the floor |z| 1.54; pooled 75.0% vs 74.1% chance; same window pattern as before (+, +, then - in window 2). Weak GO: 1 above, 1 below of 10. After 2 right: 186 calls, 76.9% vs 75.6% chance, nothing beyond the floor. After 2 wrong: 19 calls, 18 right (94.7% vs 63.9% chance, pooled z +3.32), 3 of 9 runs above the floor | The after-wrong result points the same way as the fixed split (a miss streak is followed by a hit: a bounce-back, not an "edge switched off"). But it rests on 1 to 3 calls per run, and all 10 runs judge the same test batches with similar pools, so the 19 calls are far from 19 independent cases. A lead to recheck as data grows, not a finding |
 | 2026-12-20 | Stage 3 experiment D fixed split with selective pool and back-to-back check, 10 seeds plus 10 random runs | 289 real samples (test 58) | Strong GO now rare: 7 to 23 of 58 test batches. Strong GO: 1 of 10 above and 3 below the floor |z| 1.46; pooled 49.5% vs 51.3% chance. Weak GO: 0 of 10 beyond its floor. After 2 right: 20 calls, 50% vs 64.7% chance (z -1.63). After 2 wrong: 24 calls, 66.7% vs 47.5% chance (z +2.32), 4 of 8 runs above the floor | Selectivity worked. Stacking alone shows nothing beyond random. The back-to-back check hints at a bounce-back after 2 misses, with the same overlap caveat as the walk-forward row |
 | 2026-12-20 | Stage 3 experiment D walk-forward (pool of 10 per window), 10 seeds plus 10 random walks | 289 real samples, 3 windows | Nothing beyond the two-sided floor for strong GO (0 of 10; floor |z| 1.31); weak GO 1 of 10 below. Real strong GO pooled: 959 calls, 79.8% right vs 79.3% chance. Consistency: real 0%, random 20% | A clear time pattern in all 10 real walks: strong GO above chance in windows 0 and 1 (z +0.5 to +1.7) and below in window 2 (z -1.6 to -2.1), cancelling out when pooled. Strong GO fired on about 80% of test batches, nearly always betting "a 0", so it mostly tracks how many 0s each window had (window 2 is the late stretch with few 0s). Design issue: pool rules fire too broadly, so votes stack into a near-constant bet rather than rare agreement |
