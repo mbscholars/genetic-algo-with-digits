@@ -7,6 +7,7 @@ Run after filter and samples:
     python -m ga_digits.ga --combine        # experiment D: weak signals combined by vote
     python -m ga_digits.ga --combine --walk-forward
     python -m ga_digits.ga --combine --test-after 295   # judge only batches after 295
+    python -m ga_digits.ga --regime         # experiment E: rules that take turns
 
 Fixed split: for each experiment it runs RUNS genetic algorithms with different seeds on the
 real samples (60/20/20 train / validation / test in time order), then the same runs on fresh
@@ -42,9 +43,10 @@ import secrets
 from collections import Counter
 from pathlib import Path
 
-from .config import (DATA_DIR, GA_RUNS_CSV, MERGED_TICKS_CSV, POOL_SIZE, RUNS, SAMPLES_CSV,
+from .config import (LIBRARY_BATCHES, RECORD_CALLS, Z_ON, DATA_DIR, GA_RUNS_CSV, MERGED_TICKS_CSV, POOL_SIZE, RUNS, SAMPLES_CSV,
                      STREAK_K, STRONG_VOTES, WALK_TEST, WALK_TRAIN, WALK_VALIDATION)
 from .combine import LEVELS, STREAKS, distinct_calls, pool_levels, run_combined, score_calls
+from .regime import STATES, run_regime
 from .evolve import SPLITS, evolve, scores, split_columns
 from .filter import barrier_filter
 from .genome import Space, feature_menu, threshold_ranges
@@ -52,6 +54,7 @@ from .samples import build_samples, feature_names
 
 WALK_CSV = DATA_DIR / "processed" / "ga_walk_forward.csv"
 COMBINED_CSV = DATA_DIR / "processed" / "ga_combined.csv"
+REGIME_CSV = DATA_DIR / "processed" / "ga_regime.csv"
 
 
 def read_samples(path: Path):
@@ -429,6 +432,69 @@ def combined_holdout(args, real, n_ticks):
     print(f"\nSaved {len(rows)} runs to {args.combined_out}")
 
 
+def describe_score(s) -> str:
+    if not s["calls"]:
+        return "no calls"
+    return (f"{s['calls']:3d} calls, right {s['hit_rate']:.0%} vs chance {s['expected_rate']:.0%}, "
+            f"z {s['z']:+.2f}")
+
+
+def regime_mode(args, real, n_ticks):
+    print(f"Experiment E: a library bred once on the first {LIBRARY_BATCHES} batches, then every rule "
+          f"watched on the rest.\nRecent record = last {RECORD_CALLS} calls; on at z >= {Z_ON:g}, "
+          f"reversed at z <= -{Z_ON:g}.\nOn/reversed rows show acting on the state (follow / bet "
+          f"against); decision = GO with the rule most in charge.\n")
+    rows, summary, decisions = [], {"real": [], "random": []}, {"real": [], "random": []}
+    for data_name in ("real", "random"):
+        for seed in range(1, args.runs + 1):
+            samples = real if data_name == "real" else random_samples(n_ticks)
+            result = run_regime(samples, seed)
+            scores = result["persistence"] | {"decision": result["decision_score"]}
+            summary[data_name].append(scores)
+            decisions[data_name].append(result["decisions"] if data_name == "real" else
+                                        [dict(d, batch_id=(seed, d["batch_id"])) for d in result["decisions"]])
+            rows.append({"data": data_name, "seed": seed, "library": len(result["library"]),
+                         "watched": result["watched"]}
+                        | {f"{name}_{k}": v for name, sc in scores.items() for k, v in sc.items()
+                           if k not in ("expected", "variance")}
+                        | {"rules": " || ".join(result["library"])})
+            print(f"{data_name:<6} seed {seed:2d}: {len(result['library']):2d} rules | "
+                  + " | ".join(f"{name} {describe_score(scores[name])}" for name in ("on", "reversed"))
+                  + f" | decision {describe_score(scores['decision'])}", flush=True)
+    write_results(rows, args.regime_out)
+
+    print("\nCounts only if further from chance than random digits get (two-sided).")
+    for name in ("on", "reversed", "waiting", "decision"):
+        real_z = [sc[name]["z"] for sc in summary["real"] if sc[name]["calls"]]
+        random_z = [sc[name]["z"] for sc in summary["random"] if sc[name]["calls"]]
+        together = pool_levels([sc[name] for sc in summary["real"]])
+        if not real_z or not random_z:
+            print(f"  {name:<9}: too few calls")
+            continue
+        floor, above, below = beyond_floor(real_z, random_z)
+        random_together = pool_levels([sc[name] for sc in summary["random"]])
+        print(f"  {name:<9}: real {together['calls']} calls, right {together['hit_rate']:.1%} vs "
+              f"{together['expected_rate']:.1%} chance | random {random_together['hit_rate']:.1%} vs "
+              f"{random_together['expected_rate']:.1%} | floor |z| {floor:.2f}: {above} above, "
+              f"{below} below, of {len(real_z)}")
+    calls, conflicts = distinct_calls(decisions["real"])
+    if calls:
+        s = score_calls(calls)
+        print(f"\nDecisions, each real batch counted once: {s['calls']} batches, right "
+              f"{s['hit_rate']:.1%} vs {s['expected_rate']:.1%} chance, z {s['z']:+.2f}"
+              + (f" ({conflicts} batches bet both ways by different runs)" if conflicts else ""))
+    if args.test_after is not None:
+        new = [[d for d in run if d["batch_id"] > args.test_after] for run in decisions["real"]]
+        calls, _ = distinct_calls(new)
+        if calls:
+            s = score_calls(calls)
+            print(f"New batches only (after {args.test_after}): {s['calls']} batches, right "
+                  f"{s['hit_rate']:.1%} vs {s['expected_rate']:.1%} chance, z {s['z']:+.2f}")
+        else:
+            print(f"New batches only (after {args.test_after}): no decisions")
+    print(f"\nSaved {len(rows)} runs to {args.regime_out}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the stage 3 genetic algorithm experiments.")
     parser.add_argument("--samples", type=Path, default=SAMPLES_CSV)
@@ -441,6 +507,8 @@ def main() -> None:
     parser.add_argument("--walk-out", type=Path, default=WALK_CSV)
     parser.add_argument("--combine", action="store_true", help="experiment D: weak signals combined by vote")
     parser.add_argument("--combined-out", type=Path, default=COMBINED_CSV)
+    parser.add_argument("--regime", action="store_true", help="experiment E: rules that take turns")
+    parser.add_argument("--regime-out", type=Path, default=REGIME_CSV)
     parser.add_argument("--test-after", type=int, help="with --combine: breed on batches up to this "
                         "batch id, judge only the batches after it")
     args = parser.parse_args()
@@ -450,7 +518,9 @@ def main() -> None:
     counts = Counter(r["split"] for r in real)
     print(f"Real samples: {len(real):,} (train {counts['train']}, validation {counts['validation']}, "
           f"test {counts['test']}) | random runs use {n_ticks:,} known-random ticks each\n")
-    if args.combine and args.test_after is not None:
+    if args.regime:
+        regime_mode(args, real, n_ticks)
+    elif args.combine and args.test_after is not None:
         combined_holdout(args, real, n_ticks)
     elif args.combine and args.walk_forward:
         combined_walk_forward(args, real, n_ticks)
