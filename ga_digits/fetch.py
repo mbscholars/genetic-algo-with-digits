@@ -4,6 +4,11 @@ Run once from the project root to populate the experiment dataset:
 
     python -m ga_digits.fetch --count 300000
 
+Deriv's public endpoint keeps only about 24 hours of ticks, so build a longer history by running
+once a day with --append: each run fetches back to the newest saved tick and merges by epoch.
+
+    python -m ga_digits.fetch --append
+
 Deriv returns at most 5,000 ticks per request, so the fetcher walks backwards in time,
 page by page, until it has the requested number of ticks. Output is written oldest first.
 """
@@ -11,6 +16,7 @@ import argparse
 import asyncio
 import csv
 import json
+import sys
 from pathlib import Path
 
 import websockets
@@ -57,8 +63,11 @@ def add_page(ticks: dict, page, pip_size: int) -> int:
 
 
 async def fetch_ticks(target: int, symbol: str = SYMBOL, page_size: int = HISTORY_PAGE_SIZE,
-                      pause: float = 0.5):
-    """Fetch up to `target` most recent ticks. Returns [(epoch, price, pip_size)] oldest first."""
+                      pause: float = 0.5, stop_at=None):
+    """Fetch up to `target` most recent ticks. Returns [(epoch, price, pip_size)] oldest first.
+
+    With `stop_at` (an epoch), stop as soon as the fetched ticks reach back to it.
+    """
     ticks = {}
     end = "latest"
     req_id = 1
@@ -79,8 +88,35 @@ async def fetch_ticks(target: int, symbol: str = SYMBOL, page_size: int = HISTOR
             end = oldest - 1
             req_id += 1
             print(f"Fetched {len(ticks):,} / {target:,} ticks (oldest epoch {oldest})", flush=True)
+            if stop_at is not None and oldest <= stop_at:
+                break
             await asyncio.sleep(pause)
     return [(epoch, *ticks[epoch]) for epoch in sorted(ticks)]
+
+
+def read_ticks(path: Path):
+    """Read a ticks CSV written by write_ticks. Returns [(epoch, quote, pip_size)] in file order."""
+    with path.open(newline="") as f:
+        return [(int(r["epoch"]), r["quote"], int(r["pip_size"])) for r in csv.DictReader(f)]
+
+
+def merge_ticks(existing, new):
+    """Merge two tick lists by epoch, oldest first; saved ticks win over refetched ones.
+
+    Raises ValueError if `new` starts after the newest saved tick: the stream would have a hole,
+    and the barrier filter would pair a 4 with a digit that did not really follow it.
+    """
+    if existing and new:
+        newest_saved = max(epoch for epoch, _, _ in existing)
+        oldest_new = min(epoch for epoch, _, _ in new)
+        if oldest_new > newest_saved:
+            hours = (oldest_new - newest_saved) / 3600
+            raise ValueError(
+                f"the newest saved tick is {hours:.1f} hours older than the oldest tick Deriv returned, "
+                "so appending would leave a hole in the stream")
+    merged = {epoch: (price, pip) for epoch, price, pip in new}
+    merged.update({epoch: (price, pip) for epoch, price, pip in existing})
+    return [(epoch, *merged[epoch]) for epoch in sorted(merged)]
 
 
 def write_ticks(rows, path: Path) -> None:
@@ -97,11 +133,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch R_100 tick history from Deriv.")
     parser.add_argument("--count", type=int, default=300_000, help="number of ticks to fetch")
     parser.add_argument("--out", type=Path, default=RAW_TICKS_CSV, help="output CSV path")
+    parser.add_argument("--append", action="store_true",
+                        help="add new ticks to the existing output file instead of replacing it")
     args = parser.parse_args()
 
-    rows = asyncio.run(fetch_ticks(args.count))
+    existing = read_ticks(args.out) if args.append and args.out.exists() else []
+    stop_at = max(epoch for epoch, _, _ in existing) if existing else None
+    rows = asyncio.run(fetch_ticks(args.count, stop_at=stop_at))
+    if existing:
+        try:
+            rows = merge_ticks(existing, rows)
+        except ValueError as err:
+            sys.exit(f"Not appending: {err}. Nothing was written. Fetch more often than every "
+                     "24 hours, or start a new file without --append.")
+        print(f"Added {len(rows) - len(existing):,} new ticks to {len(existing):,} saved ticks")
     write_ticks(rows, args.out)
-    print(f"Saved {len(rows):,} ticks to {args.out}")
+    hours = (rows[-1][0] - rows[0][0]) / 3600 if rows else 0
+    print(f"Saved {len(rows):,} ticks ({hours:.1f} hours) to {args.out}")
 
 
 if __name__ == "__main__":
