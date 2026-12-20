@@ -1,7 +1,7 @@
 import pytest
 
 from ga_digits.combine import (level_of, level_scores, net_votes, pool_levels, run_combined,
-                               streak_scores)
+                               streak_calls, streak_scores, distinct_calls)
 from ga_digits.genome import Space, feature_menu, threshold_ranges
 from ga_digits.scoring import BASE_RATE
 from tests.test_evolve import planted_samples
@@ -71,3 +71,20 @@ def test_streaks_score_the_strong_go_after_a_run():
 def test_streaks_need_k_earlier_strong_gos():
     s = streak_scores([3, -3], [1, 0], k=2, strong=3)
     assert s["after_right"]["calls"] == 0 and s["after_wrong"]["calls"] == 0
+
+
+def test_streak_calls_name_the_batches_and_local_chance():
+    votes = [3, 3, 1, 3, 0, 3, 3, 3]
+    ys = [1, 1, 0, 1, 1, 0, 0, 1]
+    c = streak_calls(votes, ys, ids=list("abcdefgh"), k=2, strong=3)
+    assert [x["batch_id"] for x in c["after_right"]] == ["d", "f"]
+    assert [x["batch_id"] for x in c["after_wrong"]] == ["h"]
+    # batch h: the other 7 batches have 4 with no 0
+    assert c["after_wrong"][0]["local_chance"] == pytest.approx(4 / 7)
+
+
+def test_distinct_calls_count_each_batch_once():
+    one = {"batch_id": 7, "bet": "a 0", "right": True, "local_chance": 0.8}
+    other = {"batch_id": 7, "bet": "no 0", "right": False, "local_chance": 0.2}
+    calls, conflicts = distinct_calls([[one], [one], [one, other]])
+    assert len(calls) == 2 and conflicts == 1

@@ -114,6 +114,47 @@ def streak_scores(votes, ys, k: int = STREAK_K, strong: int = STRONG_VOTES,
     return {name: score_calls(group) for name, group in groups.items()}
 
 
+def streak_calls(votes, ys, ids, k: int = STREAK_K, strong: int = STRONG_VOTES):
+    """The batches behind the back-to-back check, so each batch can be counted once.
+
+    Returns {"after_right": [...], "after_wrong": [...]}, each item a dict with the batch id, the
+    bet ("no 0" or "a 0"), whether it was right, and the local chance: the share of the other
+    batches in the same block where that bet would have been right. The local chance allows for
+    blocks that simply had more or fewer 0s than usual.
+    """
+    n, no0 = len(ys), sum(ys)
+    strong_rows = [i for i, v in enumerate(votes) if level_of(v, strong) == "strong"]
+    out = {name: [] for name in STREAKS}
+    for j in range(k, len(strong_rows)):
+        previous = [call(votes[i], ys[i])[0] for i in strong_rows[j - k:j]]
+        name = "after_right" if all(previous) else "after_wrong" if not any(previous) else None
+        if name is None:
+            continue
+        i = strong_rows[j]
+        others_no0 = (no0 - ys[i]) / (n - 1)
+        bet = "no 0" if votes[i] > 0 else "a 0"
+        out[name].append({"batch_id": ids[i], "bet": bet, "right": call(votes[i], ys[i])[0],
+                          "local_chance": others_no0 if bet == "no 0" else 1 - others_no0})
+    return out
+
+
+def distinct_calls(call_lists):
+    """Merge call lists from several runs, keeping each (batch, bet) once.
+
+    Returns (calls, conflicts): calls is a list of (right, chance) using the local chance, and
+    conflicts counts batches that different runs bet on in opposite directions.
+    """
+    seen = {}
+    for calls in call_lists:
+        for c in calls:
+            seen.setdefault((c["batch_id"], c["bet"]), c)
+    bets = {}
+    for batch_id, bet in seen:
+        bets.setdefault(batch_id, set()).add(bet)
+    conflicts = sum(len(b) > 1 for b in bets.values())
+    return [(c["right"], c["local_chance"]) for c in seen.values()], conflicts
+
+
 def pool_levels(level_results):
     """Pool one level's scores over several windows into calls, hits, rates and a z-score."""
     calls = sum(r["calls"] for r in level_results)
@@ -131,7 +172,8 @@ def run_combined(samples, seed: int, **evolve_options):
     space, data = prepare(samples, "C")
     pool = build_pool(space, data, seed, **evolve_options)
     votes = net_votes(space, pool, data["test"])
+    ids = [row.get("batch_id", i) for i, row in enumerate(samples) if row["split"] == "test"]
     test = level_scores(votes, data["test"]["y"])
     streaks = streak_scores(votes, data["test"]["y"])
     return {"seed": seed, "pool": [space.describe(r) for r in pool], "levels": test,
-            "streaks": streaks}
+            "streaks": streaks, "streak_calls": streak_calls(votes, data["test"]["y"], ids)}
