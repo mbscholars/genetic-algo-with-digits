@@ -16,3 +16,34 @@ python -m venv .venv
 .venv\Scripts\activate        # Windows PowerShell
 pip install -r requirements.txt
 ```
+
+## Stage 1: data input and filtering
+
+Run once, from the project root, to populate the experiment dataset:
+
+```
+python -m ga_digits.fetch --count 300000
+python -m ga_digits.filter
+python -m pytest
+```
+
+`fetch` pulls the most recent 300,000 R_100 ticks from the Deriv WebSocket API (about 60 requests
+of 5,000 ticks) and writes `data/raw/r100_ticks.csv`: epoch, displayed quote, last digit, pip size.
+
+**Why 0 seemed missing:** Deriv sends prices as JSON numbers, so 1234.50 arrives as 1234.5 and the
+trailing 0 is dropped. Every price is padded back to the symbol's pip size (2 decimals for R_100)
+before the last digit is taken, which restores the 0s. Expect 0 to be about 10% of last digits.
+
+`filter` builds Dataset 1:
+
+- the digit straight after every 4 is stored; a stored 4 also triggers the next digit
+- stored digits are cut into 15-digit batches in arrival order; leftover digits are dropped
+- each batch gets y = 0 if it contains a 0, y = 1 if not
+
+It writes `data/processed/dataset1_stored_digits.csv` and `data/processed/dataset1_batches.csv`
+and prints the share of each digit with a chi-square uniformity check (above 16.92 means the
+digits are not equally common at the 5% level).
+
+Files keep arrival order, oldest first. The FILO stack view is the file read from the bottom up.
+
+The data files stay out of git. Live data for testing comes in a later stage.
