@@ -456,6 +456,11 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 31. `feat(ga): add a watchlist of frozen genomes, judged only on new batches`: `watchlist.py`. 92 tests in total.
 32. `chore(data): freeze the first watchlist of 10 genomes`: `data/watchlist.json`.
 33. `docs: document the watchlist`.
+34. `feat(live): watch live ticks and record the watchlist genomes' calls`: `live.py`; live features tested to match the study pipeline exactly.
+35. `fix(live): stop waiting for a subscription reply that never comes`.
+36. `fix(live): keep the live feed open with a ping every 25 seconds`: without pings the feed closed after 121 s; with them it stayed open.
+37. `fix(live): separate the calls with commas so any console can show them`. 98 tests in total.
+38. `docs: document the live monitor`.
 
 ## Findings
 

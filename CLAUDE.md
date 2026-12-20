@@ -36,7 +36,7 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
 | --- | --- | --- |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. Run `python -m ga_digits.fetch` at least once every 24 hours (about 7 days to 300,000 ticks); each run adds a snapshot to `data/raw` |
 | 2 Features | `stage-2-features` | Built and tested (32 tests). Latest real run: 289 samples (58 test rows) from 2 snapshots, too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` | Built and tested (92 tests): experiments A, B, C (GO/HOLD), D (combined vote) and E (rules that take turns), plus `--walk-forward`. Run `python -m ga_digits.ga` after samples. On 289 samples: no edge in A, B or C on the fixed split; walk-forward gave weak hints only (see Findings) |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested (98 tests): experiments A, B, C (GO/HOLD), D (combined vote) and E (rules that take turns), plus `--walk-forward`. Run `python -m ga_digits.ga` after samples. On 289 samples: no edge in A, B or C on the fixed split; walk-forward gave weak hints only (see Findings) |
 
 ## Open decisions from stage 2
 Look-alike features on test data (correlation > 0.9): `gap_last0` ~ `dry_streak` (0.92);
@@ -77,6 +77,9 @@ pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): th
   UTC in `data/watchlist.json` (in git, never edit or overwrite; freeze a new file for other
   rules). Scored only on batches starting after 14:04 UTC, by precision vs chance and vs always
   making the same bet. Run it after every fetch and record the result in Findings.
+- Live monitor (`python -m ga_digits.live`, Sunday's request): calls each batch at the 4 that
+  opens it, logs calls before results in `data/live/session_*.csv` (append-only, one per
+  session), `--report` totals them. Needs a ping every 25 s or Deriv drops the feed. Research only.
 - Threshold ranges per feature: derive from the training rows (e.g. 1st to 99th percentile).
 - Population 100; up to 200 generations, stop after 30 with no validation improvement;
   tournament of 3; crossover 80% (uniform, gene by gene); mutation 10% per gene; elitism 2.

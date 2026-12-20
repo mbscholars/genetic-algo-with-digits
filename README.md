@@ -171,4 +171,21 @@ python -m ga_digits.watchlist
 
 The last command scores each frozen genome only on batches that started after the freeze, and
 shows its precision (how often its GO calls were right) next to chance and next to always making
-the same bet on those batches. Results go to `data/processed/ga_combined.csv`.
+the same bet on those batches.
+
+### Live monitor
+
+```
+python -m ga_digits.live            # run until Ctrl+C (or --minutes 60)
+python -m ga_digits.live --report   # precision so far over all live sessions
+```
+
+It listens to live R_100 ticks and runs them through the same filter. At the 4 that opens each
+new batch, the moment all of that batch's features are known (about 2 seconds before its first
+digit), every watchlist genome says GO (with its bet) or HOLD. The call is written at once to a
+session log in `data/live`. When the batch's 15th stored digit arrives, the result is written and
+each GO call is marked right or wrong; the running precision is shown next to chance and next to
+always making the same bet. It loads the saved history at start-up (the features look back up
+to 1,000 raw ticks and over all past batches), saves live ticks as new raw snapshots, sends a
+ping every 25 seconds (Deriv drops a silent feed after about 2 minutes), and reconnects on its
+own, making no calls for batches whose call moment fell in a gap. Research only: it never trades. Results go to `data/processed/ga_combined.csv`.
