@@ -1,0 +1,347 @@
+# Digit prediction experiment: choosing the fitness function
+
+Dec 20, 2026 · Sunday Mba
+
+> Project record. This file holds the experiment design, the implementation log (branches and commits) and every finding. Copied from the design doc on 2026-12-20: https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX. From now on, update this file in the repo with each stage.
+
+## Experiment overview
+
+The model must output a probability that digit 0 does not appear in the next 15 ticks, and that probability is scored with a proper probability loss. A genetic algorithm evolves the prediction rules; the fitness function decides which rules survive.
+
+If the digits are independent and uniform, the true probability is fixed for every window:
+
+```latex
+P(\text{at least one 0 in 15}) = 1 - 0.9^{15} \approx 0.7941
+```
+
+This 0.7941 is the **base-rate model**. It ignores history, and no rule can beat it on truly random data. Every candidate is judged against it.
+
+With the label used here (y = 1 means no 0), the base-rate model outputs p = 0.9^15 ≈ 0.2059. Every loss value in this doc is the same under either labelling; where a section quotes p = 0.7941 or p = 0.99, read it as the probability that a 0 appears.
+
+- **Input:** the last *k* digits (k is evolved).
+- **Output:** a probability p between 0 and 1.
+- **Label:** y = 0 if a 0 appears in the next 15 digits, y = 1 if it does not.
+- **Success:** the out-of-sample loss is clearly better than the base-rate model and better than the same algorithm run on known-random digits.
+
+## Dataset 1: digits after a 4
+
+Dataset 1 keeps only the digit that comes straight after each 4 in the tick stream, then asks whether a 0 appears in the next 15-digit batch of those stored digits. It tests one hypothesis: does a 4 influence the digit that follows it?
+
+How it is built:
+
+1. Digits arrive one tick at a time from the stream.
+2. Each tick enters the block.
+3. When the current digit is a 4, it acts as a barrier: the very next digit is stored, whatever it is, including another 4.
+4. A stored 4 is also a barrier, so the digit after it is stored too.
+5. Stored digits are kept in a FILO stack, newest on top, and cut into 15-digit batches in arrival order.
+
+Example: the ticks 7 4 2 9 4 4 0 3 4 8 give the stored digits 2, 4, 0, 8.
+
+| Part | Definition |
+| --- | --- |
+| One sample | One 15-digit batch boundary |
+| Input | The last k stored batches before the boundary (k evolved, e.g. 1 to 4) |
+| Label | y = 0 if the next 15-digit batch contains a 0, y = 1 if it does not |
+| Base rate if ticks are random | P(y = 1) = 0.9^15 ≈ 0.2059, the same as the overview, because stored digits are still uniform 0 to 9 |
+| Data needed | About 1 stored digit per 10 ticks, so one batch per 150 ticks; 2,000 samples need about 300,000 ticks |
+| Split | 60% training, 20% validation, 20% test, in time order, never shuffled |
+
+The base-rate losses in the comparison table below apply to Dataset 1 unchanged. A rule only shows that a 4 matters if its test-block skill beats both 0 and the noise floor from the known-random run.
+
+## Features
+
+A feature is one number that sums up the past, and each feature is a question we ask the data. The genome can only use features from this menu, so the menu decides what the algorithm is able to discover. On truly random ticks, every feature should turn out useless; a feature only matters if it still helps on the test block.
+
+| Group | Feature | What it measures, in plain words | The question it asks |
+| --- | --- | --- | --- |
+| Level | `zero_rate_k` | Share of 0s in the last k stored batches (k = 1 to 4) | Do lots of recent 0s mean more 0s next? |
+| Level | `zero_z_raw_W` | How unusual the share of 0s is in the last 1,000 raw ticks, as a z-score: 0 = normal (10%), −2 = unusually few | When 0s have been rare, does the stream “catch up”? |
+| Recency | `gap_last0` | How many stored digits since the last 0 | Is a 0 “due” after a long wait? |
+| Recency | `dry_streak` | How many batches in a row had no 0 | Same question as the gap, counted in batches; keep one of the two |
+| Momentum | `ema_zero` | A running score that rises when batches have a 0 and fades when they don’t; how fast it fades (α) is a gene | Do 0s come in clusters? |
+| Momentum | `ema_spread` | A fast running score minus a slow one: positive means 0s are picking up, negative means fading | Is the trend speeding up or turning around? |
+| Barrier | `four_rate_raw_W` | Share of 4s in the last 1,000 raw ticks | Does it matter how often the barrier fires? |
+| Barrier | `four_chain` | How many stored 4s in a row (4 → 4 → 4) | Do back-to-back barriers behave differently? |
+| Barrier | `after4_vs_raw` | Share of 0s in stored digits minus share of 0s in all raw ticks, over the same window | Are digits after a 4 different from digits in general? This is the most direct test of the 4 idea |
+| Control | `noise` | A fresh random number for every sample | If evolution picks this, it is fitting luck, not pattern |
+
+The running score (`ema_zero`) updates after every batch:
+
+```latex
+\text{score}_{\text{new}} = \alpha \cdot x + (1 - \alpha) \cdot \text{score}_{\text{old}}
+```
+
+Here x = 1 if the batch had a 0 and x = 0 if not. A large α (like 0.5) reacts fast and forgets fast; a small α (like 0.05) reacts slowly and remembers long.
+
+The z-score (`zero_z_raw_W`) asks how far the share of 0s is from normal, in units of normal wobble:
+
+```latex
+z = \frac{f - 0.10}{\sqrt{0.09 / W}}
+```
+
+Here f is the share of 0s and W is the window (1,000 ticks). In random data, z sits between −2 and +2 about 95% of the time, so 1,000 random ticks usually hold 8% to 12% zeros. A stream that keeps showing 6% to 9% zeros would itself be a finding worth testing with a chi-square test.
+
+Rules that keep the features honest:
+
+- **Past only.** Build every feature from ticks before the batch being predicted. One digit from the future makes every genome look brilliant.
+- **Keep the menu short.** With about 2,000 samples, use 8 to 10 features. Each extra feature is another chance to find a pattern by luck.
+- **Drop look-alikes.** If two features move together almost perfectly (correlation above 0.9), keep one.
+- **Use comparable scales.** Shares and z-scores mean the same thing in every window, so thresholds stay meaningful.
+- **Know what random looks like.** On random ticks, evolution should push every rule’s probabilities towards 0.2059 and ignore the features.
+
+## Choosing the fitness function
+
+Fitness is the single number the genetic algorithm uses to rank candidates for selection; higher fitness means a better chance to breed. It must reward honest, calibrated probabilities, not lucky hit rates.
+
+Requirements for this experiment:
+
+1. **Built from a proper scoring rule.** A proper rule is optimised only by reporting the true probability. This stops the algorithm from learning tricks such as “always say 0.99”.
+2. **Higher is better.** Losses are lower-is-better, so fitness flips the sign or rescales them.
+3. **Measured against the base rate.** Fitness should show how much a rule improves on 0.7941, so that zero means “no edge”.
+4. **Penalises complexity.** Longer windows and more conditions fit noise more easily; a small penalty favours simple rules.
+5. **Computed on held-out data.** Fitness used for the final pick must come from digits the rule never trained on.
+6. **Smooth enough to compare.** Small improvements in prediction should give small improvements in fitness, so selection pressure works.
+
+Accuracy fails requirement 1: a rule that always predicts yes scores about 79% accuracy while learning nothing.
+
+## Choosing the loss: probability losses
+
+Log-loss is the best primary loss for this experiment, with Brier score as a cross-check and calibration error as a diagnostic. Only losses that score a predicted probability against the 0/1 outcome are listed; accuracy and hinge loss are excluded. Below, p is the predicted probability of “yes” and y is the outcome (1 or 0).
+
+### Log-loss (cross-entropy)
+
+```latex
+L_{\log} = -\left[\, y \ln p + (1-y) \ln(1-p) \,\right]
+```
+
+- Strictly proper: the only way to minimise it is to report the true probability.
+- Punishes confident wrong answers very hard, so overconfident rules die quickly.
+- Unbounded: p = 1 with y = 0 gives infinite loss. Clip p to \[0.001, 0.999\].
+- Measured in nats; equals the negative log-likelihood, so it links directly to statistical tests.
+
+### Brier score
+
+```latex
+L_{\text{Brier}} = (p - y)^2
+```
+
+- Strictly proper and bounded between 0 and 1.
+- Gentler on overconfidence than log-loss, so it is less sensitive to a few extreme mistakes.
+- Splits neatly into calibration, resolution and uncertainty parts, which helps diagnose a rule.
+
+### Spherical score
+
+```latex
+S = \frac{p_y}{\sqrt{p^2 + (1-p)^2}}
+```
+
+- p\_y is the probability given to the outcome that happened. Higher is better.
+- Strictly proper and bounded; sits between log-loss and Brier in how hard it punishes.
+- Rarely used in practice, so results are harder to compare with others.
+
+### Focal loss
+
+```latex
+L_{\text{focal}} = -(1-p_y)^{\gamma} \ln p_y
+```
+
+- Down-weights easy examples; built for imbalanced image classification.
+- **Not proper** for γ > 0: it pushes predictions away from the true probability. Do not use it as fitness here.
+
+### KL divergence
+
+```latex
+D_{KL}(q \,\|\, p) = q \ln\frac{q}{p} + (1-q)\ln\frac{1-q}{1-p}
+```
+
+- Needs the true probability q, which real data does not give.
+- With 0/1 labels it equals log-loss minus a constant, so it ranks rules exactly like log-loss.
+
+### Expected calibration error (ECE)
+
+```latex
+\text{ECE} = \sum_{b=1}^{B} \frac{n_b}{N}\,\left|\,\bar{p}_b - \bar{y}_b\,\right|
+```
+
+- Groups predictions into B bins and compares the average prediction with the observed frequency in each.
+- **Not a proper scoring rule**: the constant 0.7941 model scores near zero while knowing nothing. Use it as a check or a small penalty, never alone.
+
+### Skill scores
+
+```latex
+\text{Skill} = 1 - \frac{L_{\text{model}}}{L_{\text{base rate}}}
+```
+
+- Turns any loss above into “improvement over the base rate”: 0 = no edge, above 0 = better, below 0 = worse.
+- Common forms: Brier skill score and log-loss skill score.
+
+### Comparison on random digits
+
+Values are the expected loss per prediction when digits are truly random, so the true probability is 0.7941.
+
+| Loss | Proper | Bounded | Base-rate model (p = 0.7941) | Overconfident model (p = 0.99) | Role here |
+| --- | --- | --- | --- | --- | --- |
+| Log-loss (nats) | Yes, strictly | No | 0.508 | 0.956 | Primary fitness |
+| Brier score | Yes, strictly | Yes, 0 to 1 | 0.164 | 0.202 | Cross-check |
+| Spherical score (higher is better) | Yes, strictly | Yes, 0 to 1 | 0.820 | below 0.820 | Optional cross-check |
+| Focal loss | No | No | not meaningful | not meaningful | Avoid |
+| KL divergence | Same ranking as log-loss | No | 0 | positive | Theory only |
+| ECE | No | Yes, 0 to 1 | about 0 | about 0.196 | Diagnostic or penalty |
+
+The overconfident model scores nearly twice as badly on log-loss but only about 23% worse on Brier, which is why log-loss gives stronger selection pressure against overconfidence.
+
+## How the loss connects to the fitness function
+
+The loss scores each single prediction; the fitness function turns the average loss over many predictions into one higher-is-better number per candidate. Choosing the loss decides *what counts as wrong*; the fitness function decides *how that wrongness drives selection*.
+
+Recommended fitness for each candidate rule:
+
+```latex
+F = \underbrace{1 - \frac{\overline{L}_{\log}(\text{rule})}{\overline{L}_{\log}(\text{base rate})}}_{\text{log-loss skill}} \; - \; \lambda \cdot \text{complexity}
+```
+
+- The log-loss skill is 0 for a rule no better than 0.7941, positive for a real edge and negative for a worse rule.
+- Complexity = number of conditions plus window length; start with λ around 0.001 and tune it on validation data.
+- Optional: subtract a small multiple of ECE if evolved rules drift out of calibration.
+
+How it runs in each generation:
+
+1. Each candidate predicts p for every window in the training block.
+2. Each prediction gets a log-loss against its 0/1 outcome; p is clipped to \[0.001, 0.999\].
+3. The mean log-loss is divided by the base-rate log-loss (0.508 on random data) to get the skill.
+4. The complexity penalty is subtracted to give fitness F.
+5. Selection uses F. Tournament or rank selection works directly with negative values; roulette-wheel selection needs F shifted to be positive.
+6. The best candidates breed and mutate; the loop repeats.
+
+After evolution:
+
+- Pick the winner by F on a separate **validation block**, not by training F.
+- Report the winner’s skill once on a final **test block**.
+- Repeat the whole run on known-random digits (for example, Python’s `secrets` module). The best skill found there is the noise floor; a real edge must clearly beat it.
+
+## Design and methodology
+
+Two experiments compare a one-feature genome (Experiment A) with a genome of one to three switchable conditions (Experiment B). Both use the same Dataset 1, feature menu, fitness function, data splits and settings, so any difference in results comes from the genome design alone.
+
+### Experiment A: one feature per genome
+
+Each genome asks one question of the data and gives one of two answers.
+
+| Gene | What it holds |
+| --- | --- |
+| feature | Which feature from the menu to use |
+| parameter | The feature’s setting, used only when it needs one: k (1 to 4 batches) or α (0.05 to 0.5) |
+| operator | ≤ or ≥ |
+| threshold | The value the feature is compared against |
+| p\_true | Probability of y = 1 (no 0) when the condition holds, 0.01 to 0.99 |
+| p\_false | Probability of y = 1 when it does not hold, 0.01 to 0.99 |
+
+Example: `[gap_last0, —, ≥, 20, 0.24, 0.20]` reads “if at least 20 stored digits have passed since the last 0, predict 24% chance of no 0 next; otherwise 20%”.
+
+### Experiment B: one to three switchable conditions
+
+Each genome has three condition slots. A switch gene turns each slot on or off, so a genome can use one, two or three features.
+
+| Gene | What it holds |
+| --- | --- |
+| slot 1 to 3: switch | On or off |
+| slot 1 to 3: feature, parameter, operator, threshold | The same as in Experiment A, one set per slot |
+| combine | AND (every active condition must hold) or OR (any one is enough) |
+| p\_true | Probability of y = 1 when the combined condition holds |
+| p\_false | Probability of y = 1 when it does not |
+
+If mutation switches every slot off, one slot is switched back on at random, so a genome always uses at least one feature.
+
+### Shared settings
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Population | 100 genomes | Enough variety without slow runs |
+| Generations | Up to 200; stop early after 30 with no validation improvement | Stops before the population memorises noise |
+| Selection | Tournament of 3 | Fitter genomes usually win, weaker ones still get chances |
+| Crossover | 80% of children; each gene taken from either parent | Mixes good parts of two rules |
+| Mutation | 10% chance per gene | Brings in new ideas |
+| Elitism | Top 2 copied unchanged | The best rule is never lost |
+| Fitness | Log-loss skill against 0.2059, minus 0.001 per active condition | Rewards honest probabilities; extra features must earn their place |
+| Data split | 60% training, 20% validation, 20% test, in time order | Training breeds, validation picks, test judges once |
+| Repeats | 10 runs per experiment, each with a different random seed | Shows whether a result is stable or a one-off |
+| Null run | Both experiments repeated on known-random ticks | Gives the noise floor every result must beat |
+
+How mutation changes each kind of gene:
+
+- **Threshold:** nudged up or down by a small step.
+- **p\_true, p\_false:** shifted by a small random amount, kept between 0.01 and 0.99.
+- **Feature, operator, combine:** swapped for another option.
+- **Switch (Experiment B only):** flipped on or off.
+
+### What is measured and compared
+
+| Measure | What it tells us |
+| --- | --- |
+| Test log-loss skill, across the 10 runs | Whether the best rule beats the base rate on unseen data |
+| Noise floor from the null runs | How much skill random data produces by luck |
+| Brier skill score and ECE on the test block | Whether the probabilities are accurate and honest |
+| Features chosen by the winning genomes | Which question, if any, the data answers |
+| Number of active conditions (Experiment B) | Whether combining features adds anything |
+
+How to read the results:
+
+- **A real edge:** test skill above the noise floor in most of the 10 runs, with the same feature chosen again and again.
+- **No edge:** test skill near 0, chosen features changing from run to run, and p\_true and p\_false both close to 0.2059.
+- **Experiment B versus A:** if B’s test skill is no better than A’s, combining features adds nothing, and the simpler design wins.
+
+## Recommendation
+
+Use log-loss skill against the 0.7941 base rate, minus a small complexity penalty, as the fitness. Track Brier skill score and ECE alongside it for every reported rule.
+
+- [ ] Generate a known-random digit stream and record the noise-floor skill.
+- [ ] Split the real digit stream into training, validation and test blocks in time order.
+- [ ] Run the algorithm with log-loss skill fitness and log Brier skill and ECE.
+- [ ] Compare the test-block skill with the noise floor before trusting any rule.
+
+## Implementation log
+
+Each stage lives on its own branch, branched from the previous stage. Commit hashes: `git log --oneline --graph --all`.
+
+| Stage | Branch | Status |
+| --- | --- | --- |
+| 0 Setup | `main` | Done |
+| 1 Data input and filtering | `stage-1-data-input` | Built and tested; real fetch not yet run |
+| 2 Features | `stage-2-features` | Built and tested; waiting for real data |
+| 3 Genetic algorithm | `stage-3-ga` | Not started |
+
+### Stage 0: setup (`main`)
+
+1. `chore: initialise project structure`: package and test folders, data folder kept out of git, requirements, README.
+2. `docs: add CLAUDE.md project handoff`: research question, working rules, experiment facts, stage status and stage 3 plan.
+3. `docs: add experiment record`: this file.
+
+### Stage 1: data input and filtering (`stage-1-data-input`)
+
+1. `feat(data): add last-digit extraction that restores trailing zeros`: Deriv sends 1234.50 as 1234.5, so prices are padded back to 2 decimals before the last digit is taken.
+2. `feat(data): add Deriv R_100 tick history fetcher`: pages backwards through `ticks_history`, 5,000 ticks per request, saves `data/raw/r100_ticks.csv`.
+3. `feat(data): add Dataset 1 barrier filter and 15-digit batching`: stores the digit after every 4, cuts 15-digit batches, labels y, prints digit shares and a chi-square check.
+4. `test(data): cover trailing zeros, request paging and the barrier filter`: 13 tests.
+5. `docs: document stage 1 fetch and filter usage`.
+
+### Stage 2: features (`stage-2-features`)
+
+1. `feat(features): add level, recency, momentum and barrier feature functions`.
+2. `feat(features): build feature samples with warm-up, labels and time split`: writes `data/processed/dataset1_samples.csv` and reports look-alike features.
+3. `test(features): cover each feature function and the no-leak rule`: 23 tests in total.
+4. `docs: document stage 2 feature samples`.
+
+## Findings
+
+Record every run here, newest first. A result counts only if its test skill beats the 95th percentile of the null runs.
+
+| Date | Stage / run | Data | Result | Notes |
+| --- | --- | --- | --- | --- |
+| 2026-12-20 | Stage 2 dry run | 300,000 generated random ticks | 1,992 samples; y = 1 in 21.7% (expected 20.6%) | Look-alikes above 0.9: gap_last0 ~ dry_streak (0.92); ema_spread ~ ema_zero_a3 (0.94), ~ ema_zero_a5 (0.95) |
+| 2026-12-20 | Stage 1 dry run | 300,000 generated random ticks | 0 share 9.9% of raw last digits; chi-square 8.67 (uniform) | Confirms trailing-zero fix and filter on known data; real R_100 fetch still to run |
+
+### Open decisions
+
+- Drop `dry_streak` (keep `gap_last0`)? Limit running-score speeds to 0.05, 0.1, 0.2 (keep `ema_spread`)? Recheck on real data first.
+- Clip p to [0.01, 0.99] everywhere: the fitness section still says [0.001, 0.999].
+
