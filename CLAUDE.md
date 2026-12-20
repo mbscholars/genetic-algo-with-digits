@@ -13,7 +13,8 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
   what and why (types used: chore, feat, test, docs).
 - Python 3.10+, standard library plus `websockets` and `pytest`. Run `python -m pytest` before
   every commit.
-- Data files in `data/raw` and `data/processed` stay out of git.
+- Raw data is immutable: every fetch writes a new snapshot in `data/raw` and never changes or deletes
+  an older one. `data/raw` is kept in git; `data/processed` stays out (it is rebuilt from raw).
 - This is research. No live trading and no real-money use of any rule.
 - Keep `docs/EXPERIMENT.md` up to date on every stage branch: add each commit to the
   implementation log, update the stage table, and record every run in Findings (newest first).
@@ -33,8 +34,8 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
 ## Stages
 | Stage | Branch | Status |
 | --- | --- | --- |
-| 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. Build up to 300,000 with `python -m ga_digits.fetch --append` at least once every 24 hours (about 7 days) |
-| 2 Features | `stage-2-features` | Built and tested (27 tests). First real run: 279 samples (56 test rows), too few for stage 3 |
+| 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. Run `python -m ga_digits.fetch` at least once every 24 hours (about 7 days to 300,000 ticks); each run adds a snapshot to `data/raw` |
+| 2 Features | `stage-2-features` | Built and tested (32 tests). Latest real run: 289 samples (58 test rows) from 2 snapshots, too few for stage 3 |
 | 3 Genetic algorithm | `stage-3-ga` (to create) | Next |
 
 ## Open decisions from stage 2

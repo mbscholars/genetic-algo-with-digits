@@ -20,29 +20,29 @@ pip install -r requirements.txt
 
 ## Stage 1: data input and filtering
 
-Run once, from the project root, to populate the experiment dataset:
+Run from the project root at least once every 24 hours (about 7 days for 300,000 ticks):
 
 ```
-python -m ga_digits.fetch --count 300000
+python -m ga_digits.fetch
 python -m ga_digits.filter
-python -m pytest
+git add data/raw
+git commit -m "chore(data): add raw tick snapshot"
 ```
 
-`fetch` pulls up to the most recent 300,000 R_100 ticks from Deriv's public WebSocket API (pages of
-5,000 ticks) and writes `data/raw/r100_ticks.csv`: epoch, displayed quote, last digit, pip size.
-The public endpoint keeps only about the last 24 hours (about 43,000 ticks), so the fetch stops
-early there.
+`fetch` pulls the most recent R_100 ticks from Deriv's public WebSocket API (pages of 5,000) and
+saves them as a new snapshot, `data/raw/r100_ticks_<time of newest tick, UTC>.csv`: epoch,
+displayed quote, last digit, pip size. The public endpoint keeps only about the last 24 hours
+(about 43,000 ticks), so each snapshot covers about a day.
 
-To build a longer history, run this at least once every 24 hours (about 7 days for 300,000 ticks):
+**Raw data is immutable.** A snapshot is opened in create-only mode, so it can never be
+overwritten, and older snapshots are never changed or deleted. `data/raw` is kept in git, stored
+byte for byte; `data/processed` is not, because it is rebuilt from the snapshots.
 
-```
-python -m ga_digits.fetch --append
-```
-
-`--append` fetches back to the newest saved tick and merges by epoch. If more than about 24 hours
-have passed, Deriv no longer holds the ticks in between, so it refuses and writes nothing: a hole
-would make the filter pair a 4 with a digit that did not follow it. Rerun `filter` (and `samples`)
-after each append.
+`filter` joins all snapshots by epoch into one stream, `data/processed/r100_ticks_merged.csv`.
+Ticks held by two snapshots must agree, or it stops. If more than about 24 hours pass between
+fetches, Deriv no longer holds the ticks in between, so the stream has a hole: `filter` then uses
+only the newest continuous stretch of snapshots and warns which older files it skipped (they stay
+in `data/raw`). A hole would otherwise make it pair a 4 with a digit that did not follow it.
 
 **Why 0 seemed missing:** Deriv sends prices as JSON numbers, so 1234.50 arrives as 1234.5 and the
 trailing 0 is dropped. Every price is padded back to the symbol's pip size (2 decimals for R_100)
@@ -60,7 +60,7 @@ digits are not equally common at the 5% level).
 
 Files keep arrival order, oldest first. The FILO stack view is the file read from the bottom up.
 
-The data files stay out of git. Live data for testing comes in a later stage.
+Live data for testing comes in a later stage.
 
 ## Stage 2: features
 
