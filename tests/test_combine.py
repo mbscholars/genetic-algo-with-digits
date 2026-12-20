@@ -1,6 +1,7 @@
 import pytest
 
-from ga_digits.combine import level_of, level_scores, net_votes, pool_levels, run_combined
+from ga_digits.combine import (level_of, level_scores, net_votes, pool_levels, run_combined,
+                               streak_scores)
 from ga_digits.genome import Space, feature_menu, threshold_ranges
 from ga_digits.scoring import BASE_RATE
 from tests.test_evolve import planted_samples
@@ -54,3 +55,19 @@ def test_stacked_signals_find_a_planted_edge():
     strong = result["levels"]["strong"]
     assert len(result["pool"]) == 10
     assert strong["calls"] > 0 and strong["hit_rate"] > 0.4 and strong["z"] > 2
+
+
+def test_streaks_score_the_strong_go_after_a_run():
+    # strong GOs (all betting "no 0") in order: right, right, right, wrong, wrong, right
+    votes = [3, 3, 1, 3, 0, 3, 3, 3]   # the weak GO (1) and HOLD (0) are skipped
+    ys = [1, 1, 0, 1, 1, 0, 0, 1]
+    s = streak_scores(votes, ys, k=2, strong=3)
+    # after 2 right: the 3rd (right) and 4th (wrong); after 2 wrong: the 6th (right)
+    assert s["after_right"]["calls"] == 2 and s["after_right"]["hits"] == 1
+    assert s["after_wrong"]["calls"] == 1 and s["after_wrong"]["hits"] == 1
+    assert s["after_right"]["expected_rate"] == pytest.approx(BASE_RATE)
+
+
+def test_streaks_need_k_earlier_strong_gos():
+    s = streak_scores([3, -3], [1, 0], k=2, strong=3)
+    assert s["after_right"]["calls"] == 0 and s["after_wrong"]["calls"] == 0

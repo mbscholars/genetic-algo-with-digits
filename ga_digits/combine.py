@@ -16,13 +16,14 @@ in either direction, compared with the same pipeline on known-random digits.
 """
 import math
 
-from .config import POOL_MAX_GO_RATE, POOL_SIZE, STRONG_VOTES
+from .config import POOL_MAX_GO_RATE, POOL_SIZE, STREAK_K, STRONG_VOTES
 from .evolve import evolve, split_columns
 from .genome import Space, feature_menu, threshold_ranges
 from .samples import feature_names
 from .scoring import BASE_RATE
 
 LEVELS = ("strong", "weak")
+STREAKS = ("after_right", "after_wrong")
 
 
 def prepare(samples, experiment: str):
@@ -69,24 +70,48 @@ def level_scores(votes, ys, strong: int = STRONG_VOTES, base: float = BASE_RATE)
     A GO call bets "no 0" when the net vote is positive (chance 0.2059) and "a 0" when negative
     (chance 0.7941); calls in both directions are pooled within a level.
     """
-    out = {}
-    for level in LEVELS:
-        calls = hits = 0
-        expected = variance = 0.0
-        for vote, y in zip(votes, ys):
-            if level_of(vote, strong) != level:
-                continue
-            chance = base if vote > 0 else 1 - base
-            calls += 1
-            hits += (y == 1) if vote > 0 else (y == 0)
-            expected += chance
-            variance += chance * (1 - chance)
-        z = (hits - expected) / math.sqrt(variance) if variance else 0.0
-        out[level] = {"calls": calls, "hits": hits,
-                      "hit_rate": hits / calls if calls else float("nan"),
-                      "expected_rate": expected / calls if calls else float("nan"),
-                      "z": z, "expected": expected, "variance": variance}
-    return out
+    return {level: score_calls([call(v, y, base) for v, y in zip(votes, ys)
+                                if level_of(v, strong) == level])
+            for level in LEVELS}
+
+
+def call(vote: int, y: int, base: float = BASE_RATE):
+    """(right, chance) for one GO call: bets "no 0" if the vote is positive, "a 0" if negative."""
+    if vote > 0:
+        return y == 1, base
+    return y == 0, 1 - base
+
+
+def score_calls(calls):
+    """Calls, hits, hit rate, expected hit rate and z-score for a list of (right, chance)."""
+    hits = sum(right for right, _ in calls)
+    expected = sum(chance for _, chance in calls)
+    variance = sum(chance * (1 - chance) for _, chance in calls)
+    n = len(calls)
+    z = (hits - expected) / math.sqrt(variance) if variance else 0.0
+    return {"calls": n, "hits": hits, "hit_rate": hits / n if n else float("nan"),
+            "expected_rate": expected / n if n else float("nan"),
+            "z": z, "expected": expected, "variance": variance}
+
+
+def streak_scores(votes, ys, k: int = STREAK_K, strong: int = STRONG_VOTES,
+                  base: float = BASE_RATE):
+    """Back-to-back check: does a run of strong GOs tell you about the next one?
+
+    Strong GO calls are taken in time order. "after_right" scores every strong GO whose k
+    previous strong GOs were all right; "after_wrong" every one whose k previous were all wrong.
+    If a run of hits means an edge is "on", after_right should beat chance; if a run of misses
+    means it is "off", after_wrong should fall below chance.
+    """
+    strong_calls = [call(v, y, base) for v, y in zip(votes, ys) if level_of(v, strong) == "strong"]
+    groups = {name: [] for name in STREAKS}
+    for i in range(k, len(strong_calls)):
+        previous = [right for right, _ in strong_calls[i - k:i]]
+        if all(previous):
+            groups["after_right"].append(strong_calls[i])
+        elif not any(previous):
+            groups["after_wrong"].append(strong_calls[i])
+    return {name: score_calls(group) for name, group in groups.items()}
 
 
 def pool_levels(level_results):
@@ -105,5 +130,8 @@ def run_combined(samples, seed: int, **evolve_options):
     """Experiment D on samples labelled with a split: pool, votes and test scores per level."""
     space, data = prepare(samples, "C")
     pool = build_pool(space, data, seed, **evolve_options)
-    test = level_scores(net_votes(space, pool, data["test"]), data["test"]["y"])
-    return {"seed": seed, "pool": [space.describe(r) for r in pool], "levels": test}
+    votes = net_votes(space, pool, data["test"])
+    test = level_scores(votes, data["test"]["y"])
+    streaks = streak_scores(votes, data["test"]["y"])
+    return {"seed": seed, "pool": [space.describe(r) for r in pool], "levels": test,
+            "streaks": streaks}
