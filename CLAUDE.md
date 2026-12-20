@@ -15,7 +15,8 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
   every commit.
 - Raw data is immutable: every fetch writes a new snapshot in `data/raw` and never changes or deletes
   an older one. `data/raw` is kept in git; `data/processed` stays out (it is rebuilt from raw).
-- This is research. No live trading and no real-money use of any rule.
+- This is research. No live trading and no real-money use of any rule. The only trading code is
+  `ga_digits/demo_trade.py`, which works on a Deriv demo (virtual money) account only and refuses any other.
 - Keep `docs/EXPERIMENT.md` up to date on every stage branch: add each commit to the
   implementation log, update the stage table, and record every run in Findings (newest first).
 
@@ -36,7 +37,7 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
 | --- | --- | --- |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. Run `python -m ga_digits.fetch` at least once every 24 hours (about 7 days to 300,000 ticks); each run adds a snapshot to `data/raw` |
 | 2 Features | `stage-2-features` | Built and tested (32 tests). Latest real run: 289 samples (58 test rows) from 2 snapshots, too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` | Built and tested (98 tests): experiments A, B, C (GO/HOLD), D (combined vote) and E (rules that take turns), plus `--walk-forward`. Run `python -m ga_digits.ga` after samples. On 289 samples: no edge in A, B or C on the fixed split; walk-forward gave weak hints only (see Findings) |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested (106 tests): experiments A, B, C (GO/HOLD), D (combined vote) and E (rules that take turns), plus `--walk-forward`. Run `python -m ga_digits.ga` after samples. On 289 samples: no edge in A, B or C on the fixed split; walk-forward gave weak hints only (see Findings) |
 
 ## Open decisions from stage 2
 Look-alike features on test data (correlation > 0.9): `gap_last0` ~ `dry_streak` (0.92);
@@ -80,6 +81,9 @@ pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): th
 - Live monitor (`python -m ga_digits.live`, Sunday's request): calls each batch at the 4 that
   opens it, logs calls before results in `data/live/session_*.csv` (append-only, one per
   session), `--report` totals them. Needs a ping every 25 s or Deriv drops the feed. Research only.
+- Demo trader (`python -m ga_digits.demo_trade --pick random|switch`, Sunday's request): DIGITMATCH 0
+  at every 4 of a batch whose seat genome says GO; stake 0.40, x1.125 after an all-lost batch. Demo
+  account only (token from `DERIV_DEMO_TOKEN`); Claude never handles the token or runs it.
 - Threshold ranges per feature: derive from the training rows (e.g. 1st to 99th percentile).
 - Population 100; up to 200 generations, stop after 30 with no validation improvement;
   tournament of 3; crossover 80% (uniform, gene by gene); mutation 10% per gene; elitism 2.

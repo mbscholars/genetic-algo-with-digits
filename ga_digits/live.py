@@ -234,8 +234,7 @@ async def ask(ws, request: dict, req_id: int, backlog: list):
             if "error" in message:
                 raise RuntimeError(message["error"].get("message"))
             return message
-        if message.get("msg_type") == "tick":
-            backlog.append(message)
+        backlog.append(message)  # ticks and any other replies are handled by the main loop
 
 
 async def fill_gap(ws, monitor, start: int, end: int, req_id: int, backlog: list):

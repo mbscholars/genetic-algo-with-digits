@@ -383,7 +383,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 | 0 Setup | `main` | Done |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested; first real fetch run, but Deriv's public endpoint keeps only about 24 hours (43,326 ticks) |
 | 2 Features | `stage-2-features` | Built and tested; latest real run gives 289 samples (58 test rows), too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` | Built and tested, experiments A to E and walk-forward; no edge so far, including on new batches |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested, experiments A to E, walk-forward, live monitor and demo trader; no edge so far, including on new batches |
 
 ### Stage 0: setup (`main`)
 
@@ -461,6 +461,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 36. `fix(live): keep the live feed open with a ping every 25 seconds`: without pings the feed closed after 121 s; with them it stayed open.
 37. `fix(live): separate the calls with commas so any console can show them`. 98 tests in total.
 38. `docs: document the live monitor`.
+39. `feat(demo): trade the watchlist calls on a Deriv demo account`: `demo_trade.py` (Sunday's request). DIGITMATCH 0, 1 tick, bought at every 4 of a batch whose seat genome says GO; `--pick random` or `--pick switch`; stake 0.40, x1.125 after a batch with all trades lost. Demo accounts only: it refuses any account or WebSocket that is not demo. The token is read from `DERIV_DEMO_TOKEN`. 106 tests in total.
 
 ## Findings
 

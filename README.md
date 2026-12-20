@@ -188,4 +188,24 @@ each GO call is marked right or wrong; the running precision is shown next to ch
 always making the same bet. It loads the saved history at start-up (the features look back up
 to 1,000 raw ticks and over all past batches), saves live ticks as new raw snapshots, sends a
 ping every 25 seconds (Deriv drops a silent feed after about 2 minutes), and reconnects on its
-own, making no calls for batches whose call moment fell in a gap. Research only: it never trades. Results go to `data/processed/ga_combined.csv`.
+own, making no calls for batches whose call moment fell in a gap. Research only: it never trades.
+
+### Demo trader (virtual money only)
+
+```
+set DERIV_DEMO_TOKEN=your-token        # PowerShell: $env:DERIV_DEMO_TOKEN="your-token"
+set DERIV_APP_ID=your-app-id           # needed with a personal access token
+python -m ga_digits.demo_trade --pick random    # a random "a 0" genome each batch
+python -m ga_digits.demo_trade --pick switch    # keep the genome after a right call, change after a wrong one
+```
+
+It runs the live monitor and, for each batch, gives one genome the seat. If that genome says GO,
+a 1-tick DIGITMATCH 0 contract is bought at every 4 in the batch, so each stored digit is one
+trade. Only genomes that bet "a 0" can take the seat. Stake 0.40 (`--stake`), multiplied by 1.125
+(`--multiplier`) after a batch in which every trade lost, back to 0.40 after a win; trading stops
+at `--max-stake` (5.00) or a session loss of `--stop-loss` (20.00). It uses only the account whose
+type is demo and stops if Deriv hands back anything but a demo WebSocket. Orders, fills and
+settlements (with Deriv's exit-tick time, to check the contract settled on the stored digit) go to
+`data/demo/demo_<UTC>.csv`.
+
+Results go to `data/processed/ga_combined.csv`.
