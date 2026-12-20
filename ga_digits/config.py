@@ -48,3 +48,7 @@ GO_CONDITION_PENALTY = 0.1  # fitness cost per active condition, in z-score unit
 WALK_TRAIN = 120           # walk-forward: samples a GO rule is bred on
 WALK_VALIDATION = 40       # samples right after, used to pick the winner
 WALK_TEST = 40             # samples right after that, used to judge it; windows slide by this
+
+# Experiment D: weak GO signals combined by vote
+POOL_SIZE = 10             # GO/HOLD rules (experiment C, one seed each) in the pool
+STRONG_VOTES = 3           # net vote that makes a strong GO; 1 to STRONG_VOTES - 1 is a weak GO
