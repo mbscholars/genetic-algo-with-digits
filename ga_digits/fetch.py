@@ -48,6 +48,14 @@ def parse_history(message: dict):
     return page, pip_size
 
 
+def add_page(ticks: dict, page, pip_size: int) -> int:
+    """Add a page of (epoch, price) to `ticks`; return how many epochs were new."""
+    before = len(ticks)
+    for epoch, price in page:
+        ticks[epoch] = (price, pip_size)
+    return len(ticks) - before
+
+
 async def fetch_ticks(target: int, symbol: str = SYMBOL, page_size: int = HISTORY_PAGE_SIZE,
                       pause: float = 0.5):
     """Fetch up to `target` most recent ticks. Returns [(epoch, price, pip_size)] oldest first."""
@@ -63,11 +71,10 @@ async def fetch_ticks(target: int, symbol: str = SYMBOL, page_size: int = HISTOR
                 if message.get("req_id") == req_id:
                     break
             page, pip_size = parse_history(message)
-            if not page:
+            if not page or add_page(ticks, page, pip_size) == 0:
+                # The public endpoint keeps about 24 hours of ticks; past that it repeats the same page.
                 print("No older ticks available; stopping early.")
                 break
-            for epoch, price in page:
-                ticks[epoch] = (price, pip_size)
             oldest = min(epoch for epoch, _ in page)
             end = oldest - 1
             req_id += 1

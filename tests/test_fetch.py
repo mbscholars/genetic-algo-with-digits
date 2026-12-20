@@ -1,6 +1,6 @@
 import pytest
 
-from ga_digits.fetch import build_request, parse_history
+from ga_digits.fetch import add_page, build_request, parse_history
 
 
 def test_build_request_pages_backwards():
@@ -18,3 +18,11 @@ def test_parse_history_reads_prices_and_pip_size():
 def test_parse_history_raises_on_api_error():
     with pytest.raises(RuntimeError, match="RateLimit"):
         parse_history({"error": {"code": "RateLimit", "message": "slow down"}})
+
+
+def test_add_page_counts_only_new_ticks():
+    ticks = {}
+    assert add_page(ticks, [(10, 1234.5), (12, 1234.56)], 2) == 2
+    # Past the history limit Deriv repeats ticks already held: nothing new, so the fetch stops.
+    assert add_page(ticks, [(10, 1234.5), (12, 1234.56)], 2) == 0
+    assert ticks == {10: (1234.5, 2), 12: (1234.56, 2)}
