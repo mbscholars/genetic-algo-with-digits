@@ -4,6 +4,8 @@ Run after filter and samples:
 
     python -m ga_digits.ga                  # experiments A, B and C, one fixed split
     python -m ga_digits.ga --walk-forward   # experiment C in sliding time windows
+    python -m ga_digits.ga --combine        # experiment D: weak signals combined by vote
+    python -m ga_digits.ga --combine --walk-forward
 
 Fixed split: for each experiment it runs RUNS genetic algorithms with different seeds on the
 real samples (60/20/20 train / validation / test in time order), then the same runs on fresh
@@ -26,6 +28,9 @@ judged two-sided: a run counts if its test z-score is further from 0 than the 95
 also measures consistency: whether a walk's windows all stray from chance the same way, compared
 with how often that happens on random digits.
 
+Experiment D (--combine) stacks a pool of GO/HOLD rules by vote into strong GO, weak GO and HOLD
+(see combine.py) and judges each level two-sided against the same pipeline on random digits.
+
 Results are saved to data/processed/ga_runs.csv or ga_walk_forward.csv. Test rows are scored
 once, after a run has picked its winner.
 """
@@ -36,14 +41,16 @@ import secrets
 from collections import Counter
 from pathlib import Path
 
-from .config import (DATA_DIR, GA_RUNS_CSV, MERGED_TICKS_CSV, RUNS, SAMPLES_CSV, WALK_TEST,
-                     WALK_TRAIN, WALK_VALIDATION)
+from .config import (DATA_DIR, GA_RUNS_CSV, MERGED_TICKS_CSV, POOL_SIZE, RUNS, SAMPLES_CSV,
+                     STRONG_VOTES, WALK_TEST, WALK_TRAIN, WALK_VALIDATION)
+from .combine import LEVELS, pool_levels, run_combined
 from .evolve import SPLITS, evolve, scores, split_columns
 from .filter import barrier_filter
 from .genome import Space, feature_menu, threshold_ranges
 from .samples import build_samples, feature_names
 
 WALK_CSV = DATA_DIR / "processed" / "ga_walk_forward.csv"
+COMBINED_CSV = DATA_DIR / "processed" / "ga_combined.csv"
 
 
 def read_samples(path: Path):
@@ -245,6 +252,89 @@ def walk_forward_mode(args, real, n_ticks):
     print(f"\nSaved {len(rows)} window results to {args.walk_out}")
 
 
+def describe_levels(levels) -> str:
+    parts = []
+    for level in LEVELS:
+        s = levels[level]
+        if s["calls"]:
+            parts.append(f"{level} GO {s['calls']:3d}x, right {s['hits']:3d} ({s['hit_rate']:.0%} vs "
+                         f"chance {s['expected_rate']:.0%}), z {s['z']:+.2f}")
+        else:
+            parts.append(f"{level} GO never")
+    return " | ".join(parts)
+
+
+def flatten(levels):
+    return {f"{level}_{k}": v for level in LEVELS for k, v in levels[level].items()
+            if k not in ("expected", "variance")}
+
+
+def combined_summary(summary):
+    """Two-sided floors per level, plus whether strong GO strays further from chance than weak."""
+    print("\nA level counts if its z is further from 0 than random digits get (two-sided).")
+    for level in LEVELS:
+        real_z = [lv[level]["z"] for lv in summary["real"]]
+        floor, above, below = beyond_floor(real_z, [lv[level]["z"] for lv in summary["random"]])
+        calls = pool_levels([lv[level] for lv in summary["real"]])
+        rate = f"{calls['hit_rate']:.1%} vs {calls['expected_rate']:.1%} chance" if calls["calls"] else "no calls"
+        print(f"  {level:<6} GO: noise floor |z| {floor:.2f} | real beyond it: {above} above chance, "
+              f"{below} below, of {len(real_z)} | real calls together: {calls['calls']}, {rate}")
+    for name in ("real", "random"):
+        strong = sum(abs(lv["strong"]["z"]) for lv in summary[name]) / len(summary[name])
+        weak = sum(abs(lv["weak"]["z"]) for lv in summary[name]) / len(summary[name])
+        print(f"  {name:<6}: average distance from chance |z|: strong {strong:.2f}, weak {weak:.2f}")
+
+
+def combined_fixed(args, real, n_ticks):
+    print(f"Experiment D: pools of {POOL_SIZE} GO/HOLD rules, strong GO at a net vote of "
+          f"{STRONG_VOTES} or more\n")
+    rows, summary = [], {"real": [], "random": []}
+    for data_name in ("real", "random"):
+        for seed in range(1, args.runs + 1):
+            samples = real if data_name == "real" else random_samples(n_ticks)
+            result = run_combined(samples, seed)
+            summary[data_name].append(result["levels"])
+            rows.append({"data": data_name, "seed": seed} | flatten(result["levels"])
+                        | {"pool": " || ".join(result["pool"])})
+            print(f"{data_name:<6} seed {seed:2d}: {describe_levels(result['levels'])}", flush=True)
+    write_results(rows, args.combined_out)
+    combined_summary(summary)
+    print(f"\nSaved {len(rows)} runs to {args.combined_out}")
+
+
+def combined_walk_forward(args, real, n_ticks):
+    windows = walk_forward_windows(len(real))
+    if not windows:
+        raise SystemExit(f"Walk-forward needs at least {WALK_TRAIN + WALK_VALIDATION + WALK_TEST} "
+                         f"samples; there are {len(real)}.")
+    print(f"Experiment D walk-forward: {len(windows)} windows, pools of {POOL_SIZE} rules, strong GO "
+          f"at a net vote of {STRONG_VOTES} or more\n")
+    rows, summary = [], {"real": [], "random": []}
+    one_sided = {"real": [], "random": []}
+    for data_name in ("real", "random"):
+        for seed in range(1, args.runs + 1):
+            samples = real if data_name == "real" else random_samples(n_ticks)
+            per_window = []
+            for w, start in enumerate(walk_forward_windows(len(samples))):
+                result = run_combined(label_window(samples, start), seed)
+                per_window.append(result["levels"])
+                rows.append({"data": data_name, "seed": seed, "window": w, "start": start}
+                            | flatten(result["levels"]) | {"pool": " || ".join(result["pool"])})
+            pooled_levels = {level: pool_levels([lv[level] for lv in per_window]) for level in LEVELS}
+            summary[data_name].append(pooled_levels)
+            strong_windows = [lv["strong"]["z"] for lv in per_window if lv["strong"]["calls"]]
+            one_sided[data_name].append(len(strong_windows) > 1 and consistency(strong_windows) == 1)
+            print(f"{data_name:<6} seed {seed:2d}: {describe_levels(pooled_levels)} | strong by window "
+                  + " ".join(f"{lv['strong']['z']:+.1f}" if lv["strong"]["calls"] else "  -  " for lv in per_window),
+                  flush=True)
+    write_results(rows, args.combined_out)
+    combined_summary(summary)
+    print(f"  Consistent: walks whose strong-GO windows all strayed the same way: real "
+          f"{sum(one_sided['real']) / len(one_sided['real']):.0%}, random "
+          f"{sum(one_sided['random']) / len(one_sided['random']):.0%}")
+    print(f"\nSaved {len(rows)} window results to {args.combined_out}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the stage 3 genetic algorithm experiments.")
     parser.add_argument("--samples", type=Path, default=SAMPLES_CSV)
@@ -255,6 +345,8 @@ def main() -> None:
     parser.add_argument("--walk-forward", action="store_true", help="experiment C in sliding windows")
     parser.add_argument("--out", type=Path, default=GA_RUNS_CSV)
     parser.add_argument("--walk-out", type=Path, default=WALK_CSV)
+    parser.add_argument("--combine", action="store_true", help="experiment D: weak signals combined by vote")
+    parser.add_argument("--combined-out", type=Path, default=COMBINED_CSV)
     args = parser.parse_args()
 
     real = read_samples(args.samples)
@@ -262,7 +354,11 @@ def main() -> None:
     counts = Counter(r["split"] for r in real)
     print(f"Real samples: {len(real):,} (train {counts['train']}, validation {counts['validation']}, "
           f"test {counts['test']}) | random runs use {n_ticks:,} known-random ticks each\n")
-    if args.walk_forward:
+    if args.combine and args.walk_forward:
+        combined_walk_forward(args, real, n_ticks)
+    elif args.combine:
+        combined_fixed(args, real, n_ticks)
+    elif args.walk_forward:
         walk_forward_mode(args, real, n_ticks)
     else:
         fixed_split(args, real, n_ticks)

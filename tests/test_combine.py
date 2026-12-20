@@ -45,6 +45,8 @@ def test_pool_levels_adds_up_windows():
     b = level_scores([3], [0], strong=3)["strong"]
     p = pool_levels([a, b])
     assert p["calls"] == 3 and p["hits"] == 2 and p["expected_rate"] == pytest.approx(BASE_RATE)
+    again = pool_levels([p, a])  # pooled results can be pooled again
+    assert again["calls"] == 5 and again["hits"] == 4
 
 
 def test_stacked_signals_find_a_planted_edge():

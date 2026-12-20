@@ -90,7 +90,8 @@ def pool_levels(level_results):
     variance = sum(r["variance"] for r in level_results)
     z = (hits - expected) / math.sqrt(variance) if variance else 0.0
     return {"calls": calls, "hits": hits, "hit_rate": hits / calls if calls else float("nan"),
-            "expected_rate": expected / calls if calls else float("nan"), "z": z}
+            "expected_rate": expected / calls if calls else float("nan"), "z": z,
+            "expected": expected, "variance": variance}
 
 
 def run_combined(samples, seed: int, **evolve_options):
