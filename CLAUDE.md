@@ -2,8 +2,9 @@
 
 Research project by Sunday Mba (MSc AI & Robotics). Question: can an evolutionary algorithm
 predict whether digit 0 appears in the next 15-digit batch of the Deriv Volatility 100 (R_100)
-tick stream, using only the digit that follows each 4? Design doc (source of truth for the
-method): https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX
+tick stream, using only the digit that follows each 4? The project record is `docs/EXPERIMENT.md`:
+the experiment design, the implementation log and all findings. It started as a copy of the
+design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is now the one to update.
 
 ## Working rules
 - Each stage lives on its own branch, branched from the previous stage. Do not merge into main
@@ -14,6 +15,8 @@ method): https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX
   every commit.
 - Data files in `data/raw` and `data/processed` stay out of git.
 - This is research. No live trading and no real-money use of any rule.
+- Keep `docs/EXPERIMENT.md` up to date on every stage branch: add each commit to the
+  implementation log, update the stage table, and record every run in Findings (newest first).
 
 ## Experiment facts
 - Last digit: Deriv sends prices as JSON numbers, so 1234.50 arrives as 1234.5. Always pad to
