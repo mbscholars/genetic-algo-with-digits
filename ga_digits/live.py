@@ -134,7 +134,7 @@ class LiveMonitor:
                 words.append(f"{rule['name']} GO {rule['bet']}")
         self.pending[trigger_epoch] = calls
         return [f"{self.clock(trigger_epoch)}  calls for batch {batch_id}: "
-                + (" · ".join(words) if words else "all HOLD")]
+                + (", ".join(words) if words else "all HOLD")]
 
     def finish_batch(self):
         batch_id = len(self.stored) // BATCH_SIZE - 1
