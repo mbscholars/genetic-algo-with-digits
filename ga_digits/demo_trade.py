@@ -3,8 +3,8 @@
 Virtual money only. The script lists your Deriv accounts, uses the one whose account_type is
 "demo", and stops if Deriv does not hand back a demo WebSocket. There is no switch for a real account.
 
-    set DERIV_DEMO_TOKEN=...          (your API token; read from the environment, never typed as an argument)
-    set DERIV_APP_ID=...              (your app id, needed with a personal access token)
+    Put DERIV_DEMO_TOKEN=... and DERIV_APP_ID=... in the project's .env file (kept out of git),
+    or set them in the environment; the token is never typed as an argument.
     python -m ga_digits.demo_trade --pick random
     python -m ga_digits.demo_trade --pick switch --minutes 60
 
@@ -38,7 +38,7 @@ from datetime import datetime, timezone
 from websockets.exceptions import ConnectionClosed
 
 from .combine import call
-from .config import BARRIER_DIGIT, BATCH_SIZE, DATA_DIR, SYMBOL
+from .config import BARRIER_DIGIT, BATCH_SIZE, DATA_DIR, ROOT, SYMBOL
 from .filter import batch_label
 from .live import KEEP_ALIVE, LiveMonitor, fill_gap, load_history, save_snapshot, utc_now
 from .scoring import BASE_RATE
@@ -49,6 +49,23 @@ API = "https://api.derivws.com/trading/v1/options"
 PICKS = ("random", "switch")
 DEMO_FIELDS = ["kind", "utc", "batch_id", "genome", "decision", "stake", "tick_epoch", "contract_id",
                "buy_price", "payout", "status", "profit", "exit_spot_time", "note"]
+
+
+def load_env(path=ROOT / ".env"):
+    """Read KEY=VALUE lines from .env into the environment; values already set win."""
+    try:
+        lines = open(path, encoding="utf-8-sig").read().splitlines()
+    except FileNotFoundError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.removeprefix("export ").split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        os.environ.setdefault(key.strip(), value)
 
 
 class Trader:
@@ -272,9 +289,10 @@ def main() -> None:
     parser.add_argument("--seed", type=int, help="seed for the genome choice")
     parser.add_argument("--watchlist", default=str(WATCHLIST_JSON))
     args = parser.parse_args()
+    load_env()
     token = os.environ.get("DERIV_DEMO_TOKEN")
     if not token:
-        raise SystemExit("Set DERIV_DEMO_TOKEN to your Deriv API token (demo account) first.")
+        raise SystemExit("Put DERIV_DEMO_TOKEN=<your demo account API token> in .env (or the environment) first.")
     app_id = os.environ.get("DERIV_APP_ID")
     with open(args.watchlist, encoding="utf-8") as f:
         rules = json.load(f)["rules"]

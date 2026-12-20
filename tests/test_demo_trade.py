@@ -84,3 +84,16 @@ def test_limits_stop_trading():
 def test_unknown_pick_is_refused():
     with pytest.raises(ValueError):
         trader("best")
+
+
+def test_load_env_reads_dotenv_without_overriding(tmp_path, monkeypatch):
+    from ga_digits.demo_trade import load_env
+    env = tmp_path / ".env"
+    env.write_text('# comment\nDEMO_A="one"\nexport DEMO_B=two\nDEMO_C=three\n', encoding="utf-8")
+    monkeypatch.delenv("DEMO_A", raising=False)
+    monkeypatch.delenv("DEMO_B", raising=False)
+    monkeypatch.setenv("DEMO_C", "kept")
+    load_env(env)
+    import os
+    assert os.environ["DEMO_A"] == "one" and os.environ["DEMO_B"] == "two" and os.environ["DEMO_C"] == "kept"
+    monkeypatch.delenv("DEMO_A"); monkeypatch.delenv("DEMO_B")

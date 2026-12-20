@@ -193,8 +193,9 @@ own, making no calls for batches whose call moment fell in a gap. Research only:
 ### Demo trader (virtual money only)
 
 ```
-set DERIV_DEMO_TOKEN=your-token        # PowerShell: $env:DERIV_DEMO_TOKEN="your-token"
-set DERIV_APP_ID=your-app-id           # needed with a personal access token
+# .env in the project folder (kept out of git):
+#   DERIV_DEMO_TOKEN=your-token
+#   DERIV_APP_ID=your-app-id       (needed with a personal access token)
 python -m ga_digits.demo_trade --pick random    # a random "a 0" genome each batch
 python -m ga_digits.demo_trade --pick switch    # keep the genome after a right call, change after a wrong one
 ```

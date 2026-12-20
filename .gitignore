@@ -2,6 +2,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
+
+# Secrets (Deriv token and app id) stay on this PC only.
+.env
 venv/
 
 # Raw tick snapshots are write-once and kept in git (data/raw).

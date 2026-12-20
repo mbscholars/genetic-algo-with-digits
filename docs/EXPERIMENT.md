@@ -462,6 +462,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 37. `fix(live): separate the calls with commas so any console can show them`. 98 tests in total.
 38. `docs: document the live monitor`.
 39. `feat(demo): trade the watchlist calls on a Deriv demo account`: `demo_trade.py` (Sunday's request). DIGITMATCH 0, 1 tick, bought at every 4 of a batch whose seat genome says GO; `--pick random` or `--pick switch`; stake 0.40, x1.125 after a batch with all trades lost. Demo accounts only: it refuses any account or WebSocket that is not demo. The token is read from `DERIV_DEMO_TOKEN`. 106 tests in total.
+40. `feat(demo): read the Deriv token and app id from .env`: `.env` added to `.gitignore`. 107 tests in total.
 
 ## Findings
 
