@@ -1,6 +1,6 @@
 """Stage 2: build one row of features per prediction from Dataset 1.
 
-Run after Stage 1:
+Run after Stage 1 (it reads the merged tick stream that filter writes):
 
     python -m ga_digits.samples
 
@@ -17,7 +17,7 @@ from bisect import bisect_left
 from pathlib import Path
 
 from .config import (
-    BATCH_SIZE, EMA_ALPHAS, EMA_FAST, EMA_SLOW, MAX_K, NOISE_SEED, RAW_TICKS_CSV, RAW_WINDOW,
+    BATCH_SIZE, EMA_ALPHAS, EMA_FAST, EMA_SLOW, MAX_K, NOISE_SEED, MERGED_TICKS_CSV, RAW_WINDOW,
     SAMPLES_CSV, SPLIT, STORED_DIGITS_CSV,
 )
 from .features import (
@@ -137,7 +137,7 @@ def write_samples(samples, path: Path):
 
 def main():
     parser = argparse.ArgumentParser(description="Build Dataset 1 feature samples.")
-    parser.add_argument("--ticks", type=Path, default=RAW_TICKS_CSV)
+    parser.add_argument("--ticks", type=Path, default=MERGED_TICKS_CSV)
     parser.add_argument("--stored", type=Path, default=STORED_DIGITS_CSV)
     parser.add_argument("--out", type=Path, default=SAMPLES_CSV)
     args = parser.parse_args()

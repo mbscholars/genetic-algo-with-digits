@@ -1,22 +1,19 @@
 """Fetch Volatility 100 (R_100) tick history from Deriv and store every tick with its true last digit.
 
-Run once from the project root to populate the experiment dataset:
+Run from the project root, at least once a day:
 
     python -m ga_digits.fetch --count 300000
 
-Deriv's public endpoint keeps only about 24 hours of ticks, so build a longer history by running
-once a day with --append: each run fetches back to the newest saved tick and merges by epoch.
-
-    python -m ga_digits.fetch --append
+Each run saves a new write-once snapshot in data/raw, named after its newest tick, and never
+changes an older one. Deriv's public endpoint keeps only about 24 hours of ticks, so run this at
+least once a day; filter merges all snapshots into one stream.
 
 Deriv returns at most 5,000 ticks per request, so the fetcher walks backwards in time,
 page by page, until it has the requested number of ticks. Output is written oldest first.
 """
 import argparse
 import asyncio
-import csv
 import json
-import sys
 from pathlib import Path
 
 import websockets
@@ -25,10 +22,10 @@ from .config import (
     DEFAULT_PIP_SIZE,
     DERIV_WS_URL,
     HISTORY_PAGE_SIZE,
-    RAW_TICKS_CSV,
+    RAW_DIR,
     SYMBOL,
 )
-from .digits import format_quote, last_digit
+from .raw import write_snapshot
 
 
 def build_request(symbol: str, count: int, end, req_id: int) -> dict:
@@ -94,62 +91,16 @@ async def fetch_ticks(target: int, symbol: str = SYMBOL, page_size: int = HISTOR
     return [(epoch, *ticks[epoch]) for epoch in sorted(ticks)]
 
 
-def read_ticks(path: Path):
-    """Read a ticks CSV written by write_ticks. Returns [(epoch, quote, pip_size)] in file order."""
-    with path.open(newline="") as f:
-        return [(int(r["epoch"]), r["quote"], int(r["pip_size"])) for r in csv.DictReader(f)]
-
-
-def merge_ticks(existing, new):
-    """Merge two tick lists by epoch, oldest first; saved ticks win over refetched ones.
-
-    Raises ValueError if `new` starts after the newest saved tick: the stream would have a hole,
-    and the barrier filter would pair a 4 with a digit that did not really follow it.
-    """
-    if existing and new:
-        newest_saved = max(epoch for epoch, _, _ in existing)
-        oldest_new = min(epoch for epoch, _, _ in new)
-        if oldest_new > newest_saved:
-            hours = (oldest_new - newest_saved) / 3600
-            raise ValueError(
-                f"the newest saved tick is {hours:.1f} hours older than the oldest tick Deriv returned, "
-                "so appending would leave a hole in the stream")
-    merged = {epoch: (price, pip) for epoch, price, pip in new}
-    merged.update({epoch: (price, pip) for epoch, price, pip in existing})
-    return [(epoch, *merged[epoch]) for epoch in sorted(merged)]
-
-
-def write_ticks(rows, path: Path) -> None:
-    """Write ticks to CSV with the displayed quote and its last digit."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["epoch", "quote", "last_digit", "pip_size"])
-        for epoch, price, pip_size in rows:
-            writer.writerow([epoch, format_quote(price, pip_size), last_digit(price, pip_size), pip_size])
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch R_100 tick history from Deriv.")
     parser.add_argument("--count", type=int, default=300_000, help="number of ticks to fetch")
-    parser.add_argument("--out", type=Path, default=RAW_TICKS_CSV, help="output CSV path")
-    parser.add_argument("--append", action="store_true",
-                        help="add new ticks to the existing output file instead of replacing it")
+    parser.add_argument("--raw-dir", type=Path, default=RAW_DIR, help="folder for raw snapshots")
     args = parser.parse_args()
 
-    existing = read_ticks(args.out) if args.append and args.out.exists() else []
-    stop_at = max(epoch for epoch, _, _ in existing) if existing else None
-    rows = asyncio.run(fetch_ticks(args.count, stop_at=stop_at))
-    if existing:
-        try:
-            rows = merge_ticks(existing, rows)
-        except ValueError as err:
-            sys.exit(f"Not appending: {err}. Nothing was written. Fetch more often than every "
-                     "24 hours, or start a new file without --append.")
-        print(f"Added {len(rows) - len(existing):,} new ticks to {len(existing):,} saved ticks")
-    write_ticks(rows, args.out)
-    hours = (rows[-1][0] - rows[0][0]) / 3600 if rows else 0
-    print(f"Saved {len(rows):,} ticks ({hours:.1f} hours) to {args.out}")
+    rows = asyncio.run(fetch_ticks(args.count))
+    path = write_snapshot(rows, args.raw_dir)
+    hours = (rows[-1][0] - rows[0][0]) / 3600
+    print(f"Saved {len(rows):,} ticks ({hours:.1f} hours) to {path}")
 
 
 if __name__ == "__main__":
