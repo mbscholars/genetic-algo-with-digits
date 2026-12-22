@@ -41,9 +41,9 @@ byte for byte; `data/processed` is not, because it is rebuilt from the snapshots
 
 `filter` joins all snapshots by epoch into one stream, `data/processed/r100_ticks_merged.csv`.
 Ticks held by two snapshots must agree, or it stops. If more than about 24 hours pass between
-fetches, Deriv no longer holds the ticks in between, so the stream has a hole: `filter` then uses
-only the newest continuous stretch of snapshots and warns which older files it skipped (they stay
-in `data/raw`). A hole would otherwise make it pair a 4 with a digit that did not follow it.
+fetches, Deriv no longer holds the ticks in between, so the stream has a hole. `filter` lists each
+hole and cuts the stream there: storing, batching and features start fresh after it, so a 4 is never
+paired with a digit that did not follow it. The data on both sides is used.
 
 **Why 0 seemed missing:** Deriv sends prices as JSON numbers, so 1234.50 arrives as 1234.5 and the
 trailing 0 is dropped. Every price is padded back to the symbol's pip size (2 decimals for R_100)
