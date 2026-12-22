@@ -1,0 +1,296 @@
+{
+ "frozen_utc": "2026-12-22T19:30:00Z",
+ "what": "Evolved trader, variant B (bred to end as many 100-chance sessions in profit as possible). Paper genomes rebuilt exactly from ticks up to 2026-12-22 12:16:42 UTC (epoch 1797941802); bred 60% / picked 20% / tested 20%.",
+ "known_risk": "On 20,000 sessions of random digits every genome loses money on average (B3: -$1.39 per session, 96% of sessions positive, losing sessions about -$105).",
+ "note": "Never edit. Freeze a new file for other genomes.",
+ "genomes": [
+  {
+   "name": "B0",
+   "seed": 0,
+   "genome": {
+    "base": 4,
+    "loss": 0,
+    "win": 2,
+    "rules": [
+     [
+      true,
+      4,
+      0,
+      10,
+      27
+     ],
+     [
+      true,
+      1,
+      0,
+      2,
+      5
+     ],
+     [
+      true,
+      1,
+      0,
+      7,
+      7
+     ]
+    ],
+    "default": 9,
+    "tp": 2,
+    "sl": 0
+   },
+   "in_words": "stake $10, after loss keep, after win up 1, take profit 2, stop loss None | match 7 if session profit $ <= -50; over 3 if win run <= 2; over 5 if win run <= 7; else over 7"
+  },
+  {
+   "name": "B1",
+   "seed": 1,
+   "genome": {
+    "base": 2,
+    "loss": 1,
+    "win": 2,
+    "rules": [
+     [
+      false,
+      2,
+      1,
+      5,
+      31
+     ],
+     [
+      true,
+      0,
+      1,
+      6,
+      3
+     ],
+     [
+      true,
+      1,
+      1,
+      1,
+      16
+     ]
+    ],
+    "default": 32,
+    "tp": 1,
+    "sl": 4
+   },
+   "in_words": "stake $2, after loss reset, after win up 1, take profit 1, stop loss 100 | over 1 if last trade won >= 0; under 6 if win run >= 1; else diff 2"
+  },
+  {
+   "name": "B2",
+   "seed": 2,
+   "genome": {
+    "base": 3,
+    "loss": 2,
+    "win": 0,
+    "rules": [
+     [
+      false,
+      1,
+      0,
+      0,
+      13
+     ],
+     [
+      true,
+      5,
+      0,
+      4,
+      5
+     ],
+     [
+      false,
+      2,
+      1,
+      7,
+      34
+     ]
+    ],
+    "default": 26,
+    "tp": 2,
+    "sl": 0
+   },
+   "in_words": "stake $5, after loss up 1, after win keep, take profit 2, stop loss None | over 3 if trades so far <= 50; else match 6"
+  },
+  {
+   "name": "B3",
+   "seed": 3,
+   "genome": {
+    "base": 1,
+    "loss": 2,
+    "win": 3,
+    "rules": [
+     [
+      true,
+      3,
+      0,
+      2,
+      6
+     ],
+     [
+      false,
+      5,
+      1,
+      5,
+      23
+     ],
+     [
+      true,
+      1,
+      0,
+      9,
+      28
+     ]
+    ],
+    "default": 1,
+    "tp": 1,
+    "sl": 4
+   },
+   "in_words": "stake $1, after loss up 1, after win down 1, take profit 1, stop loss 100 | over 4 if wins in last 10 <= 2; match 8 if win run <= 0; else odd"
+  },
+  {
+   "name": "B4",
+   "seed": 4,
+   "genome": {
+    "base": 1,
+    "loss": 1,
+    "win": 2,
+    "rules": [
+     [
+      true,
+      2,
+      1,
+      8,
+      0
+     ],
+     [
+      false,
+      0,
+      1,
+      1,
+      34
+     ],
+     [
+      true,
+      5,
+      1,
+      8,
+      4
+     ]
+    ],
+    "default": 33,
+    "tp": 1,
+    "sl": 3
+   },
+   "in_words": "stake $1, after loss reset, after win up 1, take profit 1, stop loss 50 | even if loss run >= 8; over 2 if trades so far >= 90; else diff 3"
+  },
+  {
+   "name": "B5",
+   "seed": 5,
+   "genome": {
+    "base": 0,
+    "loss": 2,
+    "win": 0,
+    "rules": [
+     [
+      true,
+      5,
+      1,
+      0,
+      8
+     ],
+     [
+      true,
+      5,
+      1,
+      4,
+      9
+     ],
+     [
+      false,
+      2,
+      0,
+      8,
+      15
+     ]
+    ],
+    "default": 34,
+    "tp": 2,
+    "sl": 4
+   },
+   "in_words": "stake $0.5, after loss up 1, after win keep, take profit 2, stop loss 100 | over 6 if trades so far >= 10; over 7 if trades so far >= 50; else diff 4"
+  },
+  {
+   "name": "B6",
+   "seed": 6,
+   "genome": {
+    "base": 2,
+    "loss": 3,
+    "win": 1,
+    "rules": [
+     [
+      true,
+      5,
+      0,
+      4,
+      37
+     ],
+     [
+      true,
+      4,
+      1,
+      8,
+      5
+     ],
+     [
+      false,
+      5,
+      0,
+      5,
+      23
+     ]
+    ],
+    "default": 7,
+    "tp": 1,
+    "sl": 0
+   },
+   "in_words": "stake $2, after loss up 2, after win reset, take profit 1, stop loss None | diff 7 if trades so far <= 50; over 3 if session profit $ >= 10; else over 5"
+  },
+  {
+   "name": "B7",
+   "seed": 7,
+   "genome": {
+    "base": 0,
+    "loss": 2,
+    "win": 0,
+    "rules": [
+     [
+      false,
+      5,
+      0,
+      7,
+      10
+     ],
+     [
+      false,
+      1,
+      1,
+      2,
+      34
+     ],
+     [
+      false,
+      4,
+      1,
+      8,
+      19
+     ]
+    ],
+    "default": 16,
+    "tp": 1,
+    "sl": 2
+   },
+   "in_words": "stake $0.5, after loss up 1, after win keep, take profit 1, stop loss 25 | else under 6"
+  }
+ ]
+}

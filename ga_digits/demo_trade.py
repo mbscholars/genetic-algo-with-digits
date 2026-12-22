@@ -9,6 +9,7 @@ Virtual money only. The script lists your Deriv accounts, uses the one whose acc
     python -m ga_digits.demo_trade --pick switch --minutes 60
     python -m ga_digits.demo_trade --pick W5       # one genome only (W5, w5 or 5 all work)
     python -m ga_digits.demo_trade --pick lead+vote --min-vote 1
+    python -m ga_digits.demo_trade --pick traderB  # evolved trader B3 at $1 (see below)
 
 How it trades. At the 4 that opens a batch, the frozen genomes make their calls (exactly as the
 live monitor does). One genome is chosen to hold the seat for that batch:
@@ -33,6 +34,16 @@ Back-to-back failures. A traded batch fails when it has no 0 (every trade lost).
 failures in a row, prints the run as it grows, and at the end shows how often runs of each length
 happened next to what chance gives for the failure rate seen in the session.
 
+--pick traderB runs a frozen evolved trader from data/trader_b.json instead (--genome B3 by
+default, which starts at $1; --start-stake 0.5|1|2|5|10 changes the starting level). It works in
+sessions of 100 chances, one chance at each 4. At each 4 it picks a contract (even/odd, over/under,
+matches, differs) from its own results so far in the session, buys it for 1 tick at its current
+stake, and moves the stake after a win or a loss as its genome says. It stops trading for the
+rest of the session at its take-profit or stop-loss, then starts a new session after the 100th
+chance. Decisions use the digit after the 4 (Deriv settled every earlier demo contract on that
+tick); money uses Deriv's own settlement, and any disagreement is printed and logged. Paper
+check before freezing: on random digits every trader B genome loses money on average.
+
 Every order, fill and settlement is written to data/demo/demo_<UTC>.csv. Each settlement also
 records Deriv's exit-tick time next to the stored digit's tick, so you can check that a contract
 bought at a 4 really settled on the digit that follows it.
@@ -52,6 +63,7 @@ from websockets.exceptions import ConnectionClosed
 
 from .combine import call
 from .config import BARRIER_DIGIT, BATCH_SIZE, DATA_DIR, ROOT, SYMBOL
+from .digits import format_quote, last_digit
 from .filter import batch_label
 from .live import (KEEP_ALIVE, STATUS, LiveMonitor, fill_gap, load_history, save_snapshot, say, tick_text,
                    utc_now)
@@ -63,6 +75,156 @@ API = "https://api.derivws.com/trading/v1/options"
 PICKS = ("random", "switch")
 RULE_PICKS = ("lead", "vote", "lead+vote")
 LEAD_JSON = DATA_DIR / "lead_zeros.json"
+TRADER_B_JSON = DATA_DIR / "trader_b.json"
+
+# Evolved trader B: the genome's indices point into these lists (exactly as when it was bred).
+B_STAKES = [0.5, 1, 2, 5, 10]
+B_CONTRACTS = ([("DIGITEVEN", None), ("DIGITODD", None)] + [("DIGITOVER", str(b)) for b in range(9)]
+               + [("DIGITUNDER", str(b)) for b in range(1, 10)] + [("DIGITMATCH", str(d)) for d in range(10)]
+               + [("DIGITDIFF", str(d)) for d in range(10)])
+B_INPUTS = ["last trade won", "win run", "loss run", "wins in last 10", "session profit $", "trades so far"]
+B_THRESHOLDS = [[0, 1], list(range(9)), list(range(9)), list(range(11)), [-50, -20, -10, -5, -2, 0, 2, 5, 10, 20],
+                list(range(10, 100, 10))]
+B_TAKE_PROFIT = [None, 1, 2, 5, 10, 20]
+B_STOP_LOSS = [None, 10, 25, 50, 100]
+B_SESSION = 100     # chances (4s) per session
+
+
+def b_wins(contract: int, digit: int) -> bool:
+    kind, barrier = B_CONTRACTS[contract]
+    b = None if barrier is None else int(barrier)
+    return {"DIGITEVEN": digit % 2 == 0, "DIGITODD": digit % 2 == 1, "DIGITOVER": b is not None and digit > b,
+            "DIGITUNDER": b is not None and digit < b, "DIGITMATCH": digit == b, "DIGITDIFF": digit != b}[kind]
+
+
+def b_contract_text(contract: int) -> str:
+    kind, barrier = B_CONTRACTS[contract]
+    return kind[5:].lower() + ("" if barrier is None else " " + barrier)
+
+
+def load_trader_b(name: str, path=TRADER_B_JSON):
+    """The frozen genome called name (B3, b3 and 3 all mean B3)."""
+    doc = json.loads(open(path, encoding="utf-8").read())
+    want = "B" + name.strip().upper().removeprefix("B")
+    for entry in doc["genomes"]:
+        if entry["name"] == want:
+            return entry
+    raise ValueError(f"--genome {name}: use one of {', '.join(e['name'] for e in doc['genomes'])}")
+
+
+class SessionTrader:
+    """Evolved trader B, one decision at a time. No network here.
+
+    decide() at each 4 returns (contract index, stake) or None; settle(digit, payout) with the
+    digit after that 4. Mirrors the paper version exactly: same inputs, same order of checks."""
+
+    def __init__(self, genome: dict, start_level: int | None = None, run_stop_loss: float = 100.0,
+                 session_len: int = B_SESSION):
+        self.g = genome
+        self.base = genome["base"] if start_level is None else start_level
+        self.rules = [r for r in genome["rules"] if r[0]]
+        self.tp, self.sl = B_TAKE_PROFIT[genome["tp"]], B_STOP_LOSS[genome["sl"]]
+        self.session_len, self.run_stop_loss = session_len, run_stop_loss
+        self.session = 0
+        self.results = []                # (session number, profit, trades, how it ended)
+        self.run_profit = 0.0            # local, from the digits
+        self.deriv_profit = 0.0          # from Deriv's settlements
+        self.stopped = None
+        self.pending = None              # (contract, stake, payout) bought at the last 4
+        self.new_session()
+
+    def new_session(self):
+        self.session += 1
+        self.chances, self.level, self.profit, self.history = 0, self.base, 0.0, []
+        self.win_run = self.loss_run = self.trades = 0
+        self.ended = None
+
+    def close_session(self, reason: str) -> str:
+        self.results.append((self.session, self.profit, self.trades, self.ended or reason))
+        line = (f"session {self.session} over: {self.trades} trade(s), profit {self.profit:+.2f} "
+                f"({self.ended or reason})")
+        self.new_session()
+        return line
+
+    def inputs(self):
+        return (self.history[-1] if self.history else 0, self.win_run, self.loss_run, sum(self.history[-10:]),
+                self.profit, self.trades)
+
+    def choose(self) -> int:
+        f = self.inputs()
+        for _, which, op, t, contract in self.rules:
+            limit = B_THRESHOLDS[which][t % len(B_THRESHOLDS[which])]
+            if (f[which] <= limit) if op == 0 else (f[which] >= limit):
+                return contract
+        return self.g["default"]
+
+    def decide(self):
+        """A 4 arrived. Returns ((contract, stake) or None, [lines])."""
+        lines = []
+        if self.chances >= self.session_len:
+            lines.append(self.close_session("100 chances used"))
+        self.chances += 1
+        if self.stopped or self.ended:
+            return None, lines
+        if self.tp is not None and self.profit >= self.tp:
+            self.ended = f"take-profit {self.tp} reached"
+        elif self.sl is not None and self.profit <= -self.sl:
+            self.ended = f"stop-loss {self.sl} reached"
+        if self.ended:
+            lines.append(f"session {self.session}: {self.ended}; no more trades until chance {self.session_len}")
+            return None, lines
+        contract = self.choose()
+        self.pending = (contract, B_STAKES[self.level], None)
+        return (contract, B_STAKES[self.level]), lines
+
+    def filled(self, payout: float):
+        contract, stake, _ = self.pending
+        self.pending = (contract, stake, payout)
+
+    def cancel(self):
+        self.pending = None
+
+    def settle(self, digit: int):
+        """The digit after the 4 the pending trade was bought at. Returns (won, profit)."""
+        contract, stake, payout = self.pending
+        self.pending = None
+        self.trades += 1
+        won = b_wins(contract, digit)
+        g = self.g
+        if won:
+            profit = payout - stake
+            self.history.append(1); self.win_run += 1; self.loss_run = 0
+            m = g["win"]
+            self.level = (self.level if m == 0 else self.base if m == 1 else min(self.level + 1, 4) if m == 2
+                          else max(self.level - 1, 0))
+        else:
+            profit = -stake
+            self.history.append(0); self.loss_run += 1; self.win_run = 0
+            m = g["loss"]
+            self.level = (self.level if m == 0 else self.base if m == 1 else min(self.level + 1, 4) if m == 2
+                          else min(self.level + 2, 4))
+        self.profit += profit
+        self.run_profit += profit
+        if self.run_profit <= -self.run_stop_loss and not self.stopped:
+            self.stopped = f"loss {-self.run_profit:.2f} reached --stop-loss {self.run_stop_loss:.2f}"
+        return won, profit
+
+    def gap(self) -> list[str]:
+        """Ticks went missing: the pending trade's digit is unknown, so the session is closed."""
+        self.pending = None
+        return [self.close_session("ticks missing; session closed")]
+
+    def report(self) -> list[str]:
+        done = self.results + ([(self.session, self.profit, self.trades, self.ended or "still open")]
+                               if self.trades else [])
+        if not done:
+            return ["No trade was made."]
+        wins = sum(p > 0 for _, p, _, _ in done)
+        lines = [f"Sessions: {len(done)}, in profit: {wins}, total {sum(p for _, p, _, _ in done):+.2f} "
+                 f"from the digits; Deriv's settlements total {self.deriv_profit:+.2f}"]
+        for n, p, t, why in done:
+            lines.append(f"  session {n}: {t} trade(s), {p:+.2f} ({why})")
+        return lines
 DEMO_FIELDS = ["kind", "utc", "batch_id", "genome", "decision", "stake", "tick_epoch", "contract_id",
                "buy_price", "payout", "status", "profit", "exit_spot_time", "note"]
 
@@ -82,6 +244,130 @@ def load_env(path=ROOT / ".env"):
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
         os.environ.setdefault(key.strip(), value)
+
+
+async def run_b(sess, entry, log, currency, token, app_id, stop_at):
+    """Evolved trader B on the demo account: one decision at each 4, settled on the next tick."""
+    import websockets
+    from .live import ask
+    url, _, _ = demo_socket_url(token, app_id)
+    req_id, contracts, last_epoch = 1, {}, None
+    name = entry["name"]
+
+    def compare(cid):
+        """Once both the digit and Deriv have settled a contract, flag any disagreement."""
+        c = contracts[cid]
+        if c["local"] is None or c["deriv"] is None:
+            return
+        contracts.pop(cid)
+        if (c["deriv"] > 0) != c["local"]:
+            say(f"     NOTE: Deriv settled contract {cid} {'won' if c['deriv'] > 0 else 'lost'}, "
+                f"but the digit after the 4 said {'won' if c['local'] else 'lost'}")
+            log.writerow({"kind": "mismatch", "utc": utc_now(), "batch_id": c["session"], "genome": name,
+                          "contract_id": cid, "profit": c["deriv"],
+                          "note": "Deriv's result differs from the digit after the 4"})
+    async with websockets.connect(url, ping_interval=20, max_size=2 ** 24) as ws:
+        backlog = []
+        await ws.send(json.dumps({"ticks": SYMBOL, "subscribe": 1, "req_id": req_id}))
+        say("Connected to the DEMO account; listening to live ticks. Ctrl+C to stop.\n")
+        last_ping = time.time()
+        while time.time() < stop_at:
+            if time.time() - last_ping > KEEP_ALIVE:
+                await ws.send(json.dumps({"ping": 1}))
+                last_ping = time.time()
+            if backlog:
+                message = backlog.pop(0)
+            else:
+                try:
+                    message = json.loads(await asyncio.wait_for(ws.recv(), timeout=30))
+                except asyncio.TimeoutError:
+                    raise ConnectionError("no ticks for 30 seconds")
+            kind = message.get("msg_type")
+            if kind == "proposal_open_contract":
+                poc = message.get("proposal_open_contract") or {}
+                if "error" in message or not poc.get("is_sold") or poc.get("contract_id") not in contracts:
+                    continue
+                c = contracts[poc["contract_id"]]
+                if c["deriv"] is not None:
+                    continue
+                c["deriv"] = profit = float(poc.get("profit", 0))
+                sess.deriv_profit += profit
+                log.writerow({"kind": "settled", "utc": utc_now(), "batch_id": c["session"], "genome": name,
+                              "decision": b_contract_text(c["contract"]), "stake": c["stake"],
+                              "tick_epoch": c["epoch"], "contract_id": poc["contract_id"],
+                              "buy_price": poc.get("buy_price"), "payout": poc.get("payout"),
+                              "status": poc.get("status"), "profit": profit,
+                              "exit_spot_time": poc.get("exit_spot_time")})
+                compare(poc["contract_id"])
+                continue
+            if "error" in message:
+                raise RuntimeError(message["error"].get("message"))
+            if kind != "tick":
+                continue
+            tick = message["tick"]
+            epoch, price, pip = int(tick["epoch"]), tick["quote"], int(tick.get("pip_size", 2))
+            if last_epoch is not None and epoch <= last_epoch:
+                continue
+            digit = last_digit(price, pip)
+            lines = []
+            if last_epoch is not None and epoch > last_epoch + 2 and sess.pending:
+                lines += sess.gap()
+                log.writerow({"kind": "gap", "utc": utc_now(), "batch_id": sess.session, "tick_epoch": epoch,
+                              "note": f"ticks missing after {last_epoch}; session closed"})
+            if sess.pending:
+                contract, stake, _ = sess.pending
+                won, profit = sess.settle(digit)
+                for cid in [k for k, c in contracts.items() if c["epoch"] == last_epoch and c["local"] is None]:
+                    contracts[cid]["local"] = won
+                    compare(cid)
+                lines.append(f"     {b_contract_text(contract)} at {stake:.2f}: digit {digit}, "
+                             f"{'WON' if won else 'lost'} {profit:+.2f} | session {sess.session} "
+                             f"{sess.profit:+.2f}, run {sess.run_profit:+.2f}")
+                if sess.stopped:
+                    lines.append(f"TRADING STOPPED: {sess.stopped}. Still watching.")
+            if digit == BARRIER_DIGIT:
+                order, more = sess.decide()
+                lines += more
+                for line in more:
+                    log.writerow({"kind": "session", "utc": utc_now(), "batch_id": sess.session, "genome": name,
+                                  "note": line})
+                if order:
+                    contract, stake = order
+                    kind_, barrier = B_CONTRACTS[contract]
+                    params = {"amount": stake, "basis": "stake", "contract_type": kind_, "currency": currency,
+                              "duration": 1, "duration_unit": "t", "underlying_symbol": SYMBOL}
+                    if barrier is not None:
+                        params["barrier"] = barrier
+                    req_id += 1
+                    log.writerow({"kind": "order", "utc": utc_now(), "batch_id": sess.session, "genome": name,
+                                  "decision": b_contract_text(contract), "stake": stake, "tick_epoch": epoch,
+                                  "note": f"chance {sess.chances} of {sess.session_len}"})
+                    try:
+                        reply = await ask(ws, {"buy": 1, "price": stake, "subscribe": 1, "parameters": params},
+                                          req_id, backlog)
+                    except RuntimeError as err:
+                        sess.cancel()
+                        log.writerow({"kind": "rejected", "utc": utc_now(), "batch_id": sess.session,
+                                      "genome": name, "stake": stake, "tick_epoch": epoch, "note": str(err)})
+                        lines.append(f"     buy rejected: {err}")
+                    else:
+                        buy = reply["buy"]
+                        sess.filled(float(buy["payout"]))
+                        contracts[buy["contract_id"]] = {"session": sess.session, "contract": contract,
+                                                         "stake": stake, "epoch": epoch, "local": None,
+                                                         "deriv": None}
+                        log.writerow({"kind": "filled", "utc": utc_now(), "batch_id": sess.session,
+                                      "genome": name, "decision": b_contract_text(contract), "stake": stake,
+                                      "tick_epoch": epoch, "contract_id": buy["contract_id"],
+                                      "buy_price": buy.get("buy_price"), "payout": buy.get("payout")})
+                        lines.append(f"{datetime.fromtimestamp(epoch, timezone.utc):%H:%M:%S}  4 -> session "
+                                     f"{sess.session}, chance {sess.chances}: buy {b_contract_text(contract)} "
+                                     f"at {stake:.2f} (pays {float(buy['payout']):.2f})")
+            last_epoch = epoch
+            for line in lines:
+                say(line)
+            STATUS.show(f"tick {format_quote(price, pip)}  digit {digit} | session {sess.session}, chance "
+                        f"{sess.chances}/{sess.session_len}, session {sess.profit:+.2f}, run {sess.run_profit:+.2f}")
 
 
 def normalize_pick(pick: str, rules) -> str:
@@ -385,13 +671,17 @@ def main() -> None:
     parser.add_argument("--pick", required=True,
                         help="random: a random 'a 0' genome each batch; switch: change genome after a wrong call; "
                              "lead: the locked 0s rule; vote: net genome vote; lead+vote: both; "
+                             "traderB: the frozen evolved trader (see --genome); "
                              "or a genome name such as W5 to use only that one")
     parser.add_argument("--min-vote", type=int, default=1,
                         help="vote picks: GO when (genomes GO 'a 0') - (genomes GO 'no 0') is at least this")
+    parser.add_argument("--genome", default="B3", help="traderB: which frozen genome (B0 to B7; default B3, $1)")
+    parser.add_argument("--start-stake", type=float, help="traderB: starting stake, one of 0.5, 1, 2, 5, 10")
     parser.add_argument("--stake", type=float, default=0.40)
     parser.add_argument("--multiplier", type=float, default=1.125)
     parser.add_argument("--max-stake", type=float, default=5.00, help="stop trading if the stake would pass this")
-    parser.add_argument("--stop-loss", type=float, default=20.00, help="stop trading at this session loss")
+    parser.add_argument("--stop-loss", type=float, help="stop trading at this loss for the whole run "
+                                                        "(default 20.00; traderB 100.00)")
     parser.add_argument("--minutes", type=float, help="stop after this many minutes")
     parser.add_argument("--seed", type=int, help="seed for the genome choice")
     parser.add_argument("--watchlist", default=str(WATCHLIST_JSON))
@@ -401,6 +691,10 @@ def main() -> None:
     if not token:
         raise SystemExit("Put DERIV_DEMO_TOKEN=<your demo account API token> in .env (or the environment) first.")
     app_id = os.environ.get("DERIV_APP_ID")
+    if args.pick.strip().lower() == "traderb":
+        return main_trader_b(args, token, app_id)
+    if args.stop_loss is None:
+        args.stop_loss = 20.00
     with open(args.watchlist, encoding="utf-8") as f:
         rules = json.load(f)["rules"]
     try:
@@ -465,6 +759,56 @@ def main() -> None:
     for line in trader.streak_report():
         say(line)
     say(f"Session settled profit: {trader.profit:+.2f} {currency} (demo). Log: {log_path}")
+
+
+def main_trader_b(args, token, app_id) -> None:
+    try:
+        entry = load_trader_b(args.genome)
+    except ValueError as err:
+        raise SystemExit(str(err))
+    level = None
+    if args.start_stake is not None:
+        if args.start_stake not in B_STAKES:
+            raise SystemExit(f"--start-stake must be one of {', '.join(map(str, B_STAKES))}")
+        level = B_STAKES.index(args.start_stake)
+    run_stop = 100.0 if args.stop_loss is None else args.stop_loss
+    sess = SessionTrader(entry["genome"], level, run_stop)
+    _, currency, balance = demo_socket_url(token, app_id)   # checks the demo account before anything else
+    say(f"DEMO account, {currency}, balance {balance}. Evolved trader {entry['name']}: {entry['in_words']}")
+    say(f"Starting stake {B_STAKES[sess.base]:.2f}. Sessions of {B_SESSION} chances (one at each 4). "
+        f"Stops trading at a run loss of {run_stop:.2f}.")
+    say("Paper warning: on random digits this genome loses money on average; most sessions win a little, "
+        "a few lose a lot.")
+    DEMO_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = DEMO_DIR / f"demo_{entry['name']}_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.csv"
+    say(f"Demo log: {log_path}\n")
+    stop_at = time.time() + args.minutes * 60 if args.minutes else float("inf")
+    with open(log_path, "x", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=DEMO_FIELDS)
+        writer.writeheader()
+
+        class Flushing:
+            def writerow(self, row):
+                writer.writerow(row)
+                f.flush()
+
+        try:
+            while time.time() < stop_at:
+                try:
+                    asyncio.run(run_b(sess, entry, Flushing(), currency, token, app_id, stop_at))
+                except (OSError, ConnectionError, RuntimeError, ConnectionClosed) as err:
+                    if time.time() >= stop_at:
+                        break
+                    say(f"Connection problem ({err}); closing the session and reconnecting in 5 seconds.")
+                    if sess.pending or sess.trades:
+                        say(sess.gap()[0])
+                    time.sleep(5)
+        except KeyboardInterrupt:
+            say("\nStopping.")
+    STATUS.clear()
+    for line in sess.report():
+        say(line)
+    say(f"Log: {log_path}")
 
 
 if __name__ == "__main__":

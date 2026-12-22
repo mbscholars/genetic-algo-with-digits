@@ -157,3 +157,61 @@ def test_back_to_back_failures_are_counted():
     assert t.runs == [2, 1] and t.fail_run == 3 and t.traded == 8 and t.failed == 6
     report = "\n".join(t.streak_report())
     assert "longest run of failures: 3" in report and "runs of 2+ failures in a row: 2" in report
+
+
+# -- evolved trader B ---------------------------------------------------------------------
+from ga_digits.demo_trade import SessionTrader, b_contract_text, b_wins, load_trader_b
+
+
+def test_frozen_trader_b_loads_by_any_name():
+    for word in ("B3", "b3", "3"):
+        entry = load_trader_b(word)
+        assert entry["name"] == "B3" and entry["genome"]["base"] == 1     # B3 starts at $1
+    with pytest.raises(ValueError):
+        load_trader_b("B9")
+
+
+def test_contract_wins():
+    assert b_contract_text(6) == "over 4" and b_wins(6, 5) and not b_wins(6, 4)
+    assert b_wins(0, 4) and not b_wins(0, 3)                                 # even
+    assert b_contract_text(39) == "diff 9" and b_wins(39, 0) and not b_wins(39, 9)
+
+
+def test_trader_b3_trades_until_take_profit_then_waits_for_the_next_session():
+    st = SessionTrader(load_trader_b("B3")["genome"])
+    order, _ = st.decide()
+    assert order == (6, 1)                     # over 4 at $1
+    st.filled(1.95)
+    assert st.settle(7) == (True, pytest.approx(0.95))
+    order, _ = st.decide()
+    assert order == (6, 0.5)                   # a win moves the stake down one level
+    st.filled(0.95)
+    st.settle(9)
+    order, lines = st.decide()                 # profit 1.40 >= take-profit 1
+    assert order is None and "take-profit" in lines[0]
+    for _ in range(97):
+        assert st.decide()[0] is None
+    order, lines = st.decide()                 # chance 101 starts session 2
+    assert order == (6, 1) and st.session == 2 and "session 1 over" in lines[0]
+    assert st.results == [(1, pytest.approx(1.40), 2, "take-profit 1 reached")]
+
+
+def test_trader_b_loss_raises_the_stake_and_start_stake_can_be_set():
+    st = SessionTrader(load_trader_b("B3")["genome"], start_level=0)
+    order, _ = st.decide()
+    assert order[1] == 0.5
+    st.filled(0.95)
+    assert st.settle(2) == (False, -0.5)
+    assert st.decide()[0][1] == 1              # a loss moves it up one level
+
+
+def test_trader_b_run_stop_loss_and_gap():
+    st = SessionTrader(load_trader_b("B3")["genome"], run_stop_loss=2.5)
+    st.decide(); st.filled(1.95); st.settle(0)
+    assert not st.stopped                      # -1.00 so far
+    st.decide(); st.filled(3.9); st.settle(0)  # -2.00 more: -3.00 passes 2.50
+    assert st.stopped and st.decide()[0] is None
+    st2 = SessionTrader(load_trader_b("B3")["genome"])
+    st2.decide(); st2.filled(1.95)
+    lines = st2.gap()
+    assert st2.pending is None and st2.session == 2 and "ticks missing" in lines[0]

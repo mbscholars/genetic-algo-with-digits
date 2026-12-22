@@ -218,7 +218,16 @@ python -m ga_digits.demo_trade --pick W5        # only genome W5 (any "a 0" geno
 python -m ga_digits.demo_trade --pick lead      # the locked 0s rule: GO when zero_rate_k4 >= 0.105
 python -m ga_digits.demo_trade --pick vote      # GO when (genomes GO "a 0") - (genomes GO "no 0") >= --min-vote (1)
 python -m ga_digits.demo_trade --pick lead+vote # GO only when both say GO
+python -m ga_digits.demo_trade --pick traderB   # evolved trader B3, starting at $1
+python -m ga_digits.demo_trade --pick traderB --genome B5 --start-stake 1 --stop-loss 20
 ```
+
+`--pick traderB` runs a frozen evolved trader from `data/trader_b.json` (write-once; B0 to B7, B3 by
+default). Sessions of 100 chances, one at each 4: it picks a contract (even/odd, over/under, matches,
+differs) from its own results so far, buys it for 1 tick, moves the stake ($0.50, $1, $2, $5, $10) after
+a win or loss, and stops for the rest of the session at its take-profit or stop-loss. The whole run stops
+at `--stop-loss` (100.00 for traderB). On random digits every trader B genome loses money on average:
+most sessions win a little and a few lose a lot.
 
 Back-to-back failures: a traded batch fails when it has no 0. Each batch note shows how many
 failed batches in a row there have been, and the end of the session lists how many runs of 1, 2,
