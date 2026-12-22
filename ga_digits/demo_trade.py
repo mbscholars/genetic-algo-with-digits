@@ -8,6 +8,7 @@ Virtual money only. The script lists your Deriv accounts, uses the one whose acc
     python -m ga_digits.demo_trade --pick random
     python -m ga_digits.demo_trade --pick switch --minutes 60
     python -m ga_digits.demo_trade --pick W5       # one genome only (W5, w5 or 5 all work)
+    python -m ga_digits.demo_trade --pick lead+vote --min-vote 1
 
 How it trades. At the 4 that opens a batch, the frozen genomes make their calls (exactly as the
 live monitor does). One genome is chosen to hold the seat for that batch:
@@ -15,6 +16,11 @@ live monitor does). One genome is chosen to hold the seat for that batch:
   --pick switch   keep the genome while its last scored call was right; after a wrong call,
                   move to a genome whose last call was right (random among them; any other if none)
   --pick W5       always the same genome (any genome that bets "a 0": W2, W4 to W9)
+  --pick lead     the locked 0s rule (data/lead_zeros.json): GO when 0s were common in the
+                  4 batches before (zero_rate_k4 >= 0.105), else HOLD
+  --pick vote     all genomes vote: each GO for "a 0" is +1, each GO for "no 0" is -1;
+                  GO when the net vote is --min-vote (1) or more
+  --pick lead+vote  GO only when both say GO
 Only genomes that bet "a 0" are chosen, because DIGITMATCH 0 can only win on a 0.
 If the chosen genome says GO, a 1-tick DIGITMATCH 0 contract is bought at every 4 in the batch,
 so each stored digit (the tick after a 4) is one trade; HOLD means no trades that batch.
@@ -22,6 +28,10 @@ so each stored digit (the tick after a 4) is one trade; HOLD means no trades tha
 Stake: starts at --stake (0.40). After a batch whose trades all lost (no 0 in the batch), the
 stake is multiplied by --multiplier (1.125); after a batch with a win it goes back to --stake.
 Trading stops at --max-stake or once the session loss reaches --stop-loss.
+
+Back-to-back failures. A traded batch fails when it has no 0 (every trade lost). The trader counts
+failures in a row, prints the run as it grows, and at the end shows how often runs of each length
+happened next to what chance gives for the failure rate seen in the session.
 
 Every order, fill and settlement is written to data/demo/demo_<UTC>.csv. Each settlement also
 records Deriv's exit-tick time next to the stored digit's tick, so you can check that a contract
@@ -51,6 +61,8 @@ from .watchlist import WATCHLIST_JSON, describe
 DEMO_DIR = DATA_DIR / "demo"
 API = "https://api.derivws.com/trading/v1/options"
 PICKS = ("random", "switch")
+RULE_PICKS = ("lead", "vote", "lead+vote")
+LEAD_JSON = DATA_DIR / "lead_zeros.json"
 DEMO_FIELDS = ["kind", "utc", "batch_id", "genome", "decision", "stake", "tick_epoch", "contract_id",
                "buy_price", "payout", "status", "profit", "exit_spot_time", "note"]
 
@@ -73,14 +85,15 @@ def load_env(path=ROOT / ".env"):
 
 
 def normalize_pick(pick: str, rules) -> str:
-    """'random', 'switch', or a genome name (W5, w5 and 5 all mean W5). Refuses 'no 0' genomes."""
+    """'random', 'switch', 'lead', 'vote', 'lead+vote', or a genome name (W5, w5 and 5 all mean W5).
+    Refuses 'no 0' genomes."""
     word = pick.strip()
-    if word.lower() in PICKS:
+    if word.lower() in PICKS + RULE_PICKS:
         return word.lower()
     name = "W" + word.upper().removeprefix("W")
     bets = {r["name"]: r["bet"] for r in rules}
     if name not in bets:
-        raise ValueError(f"--pick {pick}: use random, switch or a genome name ({', '.join(bets)})")
+        raise ValueError(f"--pick {pick}: use random, switch, lead, vote, lead+vote or a genome name ({', '.join(bets)})")
     if bets[name] != "a 0":
         usable = ", ".join(n for n, b in bets.items() if b == "a 0")
         raise ValueError(f"--pick {pick}: {name} bets 'no 0', and DIGITMATCH 0 can only win on a 0, "
@@ -92,7 +105,7 @@ class Trader:
     """Chooses the genome, decides when to buy and what stake to use. No network here."""
 
     def __init__(self, rules, pick: str, stake: float, multiplier: float, max_stake: float,
-                 stop_loss: float, rng=None, base: float = BASE_RATE):
+                 stop_loss: float, rng=None, base: float = BASE_RATE, lead=None, min_vote: int = 1):
         pick = normalize_pick(pick, rules)
         self.seats = [r["name"] for r in rules if r["bet"] == "a 0"]
         if not self.seats:
@@ -108,9 +121,15 @@ class Trader:
         self.trades = {}                 # batch id -> number of buys sent
         self.profit = 0.0                # settled profit this session
         self.stopped = None              # reason trading stopped
+        self.lead, self.min_vote, self.why = lead, min_vote, ""
+        if pick in ("lead", "lead+vote") and not lead:
+            raise ValueError(f"--pick {pick} needs the locked rule ({LEAD_JSON.name})")
+        self.fail_run = 0                # traded batches with no 0, in a row, up to now
+        self.runs = []                   # finished runs of failures (lengths)
+        self.traded = self.failed = 0    # traded batches, and those with no 0
 
     def choose(self) -> str:
-        if self.pick not in PICKS:       # one fixed genome
+        if self.pick not in PICKS:       # one fixed genome (rule picks never get here)
             return self.pick
         if self.pick == "random" or self.current is None:
             return self.rng.choice(self.seats)
@@ -120,9 +139,36 @@ class Trader:
         winners = [g for g in others if self.last_right.get(g)]
         return self.rng.choice(winners or others or self.seats)
 
-    def open_batch(self, batch_id: int, calls: dict):
+    @staticmethod
+    def net_vote(calls: dict) -> int:
+        """+1 for each genome saying GO "a 0", -1 for each saying GO "no 0"."""
+        return sum((1 if bet == "a 0" else -1) for decision, bet in calls.values() if decision == "GO")
+
+    def rule_decision(self, calls: dict, row) -> tuple[str, str]:
+        """(decision, why) for the lead / vote picks."""
+        parts, says = [], []
+        if self.pick in ("lead", "lead+vote"):
+            value = float(row[self.lead["feature"]]) if row else None
+            ok = value is not None and value >= self.lead["threshold"]
+            says.append(ok)
+            parts.append(f"{self.lead['feature']} {'n/a' if value is None else f'{value:.3f}'}"
+                         f" {'>=' if ok else '<'} {self.lead['threshold']}")
+        if self.pick in ("vote", "lead+vote"):
+            net = self.net_vote(calls)
+            ok = net >= self.min_vote
+            says.append(ok)
+            parts.append(f"vote {net:+d} {'>=' if ok else '<'} {self.min_vote:+d}")
+        return ("GO" if all(says) else "HOLD"), ", ".join(parts)
+
+    def open_batch(self, batch_id: int, calls: dict, row=None):
         """Calls were just made for batch_id. Returns (genome, decision)."""
         self.calls[batch_id] = calls
+        if self.pick in RULE_PICKS:
+            self.current = self.pick.upper()
+            decision, self.why = self.rule_decision(calls, row)
+            self.active[batch_id] = (self.current, decision)
+            return self.current, decision
+        self.why = ""
         self.current = self.choose()
         decision = calls.get(self.current, ("HOLD", "a 0"))[0]
         self.active[batch_id] = (self.current, decision)
@@ -151,15 +197,40 @@ class Trader:
         trades = self.trades.pop(batch_id, 0)
         if not trades:
             return ""
+        self.traded += 1
         if y == 1:   # no 0 in the batch: every trade lost
+            self.failed += 1
+            self.fail_run += 1
             self.stake *= self.multiplier
-            note = f"all {trades} trades lost; next stake {self.money():.2f}"
+            note = (f"all {trades} trades lost; {self.fail_run} failed batch(es) in a row; "
+                    f"next stake {self.money():.2f}")
         else:
+            if self.fail_run:
+                self.runs.append(self.fail_run)
+            ended = f" (ends a run of {self.fail_run} failure(s))" if self.fail_run else ""
+            self.fail_run = 0
             self.stake = self.base_stake
-            note = f"{digits.count(0)} win(s) in {trades} trades; stake back to {self.money():.2f}"
+            note = f"{digits.count(0)} win(s) in {trades} trades{ended}; stake back to {self.money():.2f}"
         if self.money() > self.max_stake:
             self.stopped = f"next stake {self.money():.2f} is above --max-stake {self.max_stake:.2f}"
         return note
+
+    def streak_report(self) -> list[str]:
+        """Runs of failed batches in a row, next to what chance gives for the failure rate seen."""
+        runs = self.runs + ([self.fail_run] if self.fail_run else [])
+        if not self.traded:
+            return ["No batch was traded."]
+        q = self.failed / self.traded
+        lines = [f"Traded batches: {self.traded}, failed (no 0): {self.failed} ({q:.1%}); "
+                 f"longest run of failures: {max(runs, default=0)}"]
+        for n in range(1, max(runs, default=0) + 1):
+            seen = sum(r >= n for r in runs)
+            # runs of at least n start where a failure follows a non-failure: about traded*(1-q)*q^n
+            expected = self.traded * (1 - q) * q ** n if q < 1 else float("nan")
+            lines.append(f"  runs of {n}+ failures in a row: {seen} (chance about {expected:.1f})")
+        if self.fail_run:
+            lines.append(f"  (the last run, {self.fail_run}, was still going when the session ended)")
+        return lines
 
     def settled(self, profit: float):
         self.profit += profit
@@ -283,11 +354,12 @@ async def run(monitor, trader, log, currency, token, app_id, stop_at):
                     log.writerow({"kind": "batch", "utc": utc_now(), "batch_id": done, "note": note})
             batch_id = stored // BATCH_SIZE
             if monitor.digits[-1] == BARRIER_DIGIT and stored % BATCH_SIZE == 0 and epoch in monitor.pending:
-                genome, decision = trader.open_batch(batch_id, monitor.pending[epoch])
+                genome, decision = trader.open_batch(batch_id, monitor.pending[epoch], monitor.rows.get(epoch))
                 lines.append(f"     demo: batch {batch_id} seat {genome}: {decision}"
+                             + (f" ({trader.why})" if trader.why else "")
                              + (f", stake {trader.money():.2f} per trade" if decision == "GO" else ""))
                 log.writerow({"kind": "seat", "utc": utc_now(), "batch_id": batch_id, "genome": genome,
-                              "decision": decision, "stake": trader.money()})
+                              "decision": decision, "stake": trader.money(), "note": trader.why})
             if monitor.digits[-1] == BARRIER_DIGIT and trader.should_buy(batch_id):
                 req_id += 1
                 stake = trader.money()
@@ -312,7 +384,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pick", required=True,
                         help="random: a random 'a 0' genome each batch; switch: change genome after a wrong call; "
+                             "lead: the locked 0s rule; vote: net genome vote; lead+vote: both; "
                              "or a genome name such as W5 to use only that one")
+    parser.add_argument("--min-vote", type=int, default=1,
+                        help="vote picks: GO when (genomes GO 'a 0') - (genomes GO 'no 0') is at least this")
     parser.add_argument("--stake", type=float, default=0.40)
     parser.add_argument("--multiplier", type=float, default=1.125)
     parser.add_argument("--max-stake", type=float, default=5.00, help="stop trading if the stake would pass this")
@@ -332,15 +407,24 @@ def main() -> None:
         args.pick = normalize_pick(args.pick, rules)
     except ValueError as err:
         raise SystemExit(str(err))
+    lead = json.loads(LEAD_JSON.read_text(encoding="utf-8")) if args.pick in ("lead", "lead+vote") else None
     trader = Trader(rules, args.pick, args.stake, args.multiplier, args.max_stake, args.stop_loss,
-                    rng=random.Random(args.seed))
+                    rng=random.Random(args.seed), lead=lead, min_vote=args.min_vote)
     _, currency, balance = demo_socket_url(token, app_id)   # checks the demo account before anything else
     say(f"DEMO account, {currency}, balance {balance}. Pick: {args.pick}. Stake {args.stake:.2f}, "
           f"x{args.multiplier} after a batch with all trades lost.")
-    say("Genomes that can hold the seat:")
-    for rule in rules:
-        if rule["name"] in trader.seats:
-            say(f"  {rule['name']}: {describe(rule)}")
+    if args.pick in RULE_PICKS:
+        if lead:
+            say(f"0s rule: GO when {lead['feature']} >= {lead['threshold']} ({lead['claim']})")
+        if args.pick != "lead":
+            say(f"Vote: GO when the net vote for 'a 0' is {args.min_vote:+d} or more. Voters:")
+            for rule in rules:
+                say(f"  {rule['name']} ({rule['bet']}): {describe(rule)}")
+    else:
+        say("Genomes that can hold the seat:")
+        for rule in rules:
+            if rule["name"] in trader.seats:
+                say(f"  {rule['name']}: {describe(rule)}")
     DEMO_DIR.mkdir(parents=True, exist_ok=True)
     log_path = DEMO_DIR / f"demo_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.csv"
     say(f"Demo log: {log_path}\n")
@@ -378,6 +462,8 @@ def main() -> None:
         finally:
             if monitor is not None:
                 save_snapshot(monitor)
+    for line in trader.streak_report():
+        say(line)
     say(f"Session settled profit: {trader.profit:+.2f} {currency} (demo). Log: {log_path}")
 
 

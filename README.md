@@ -215,7 +215,14 @@ above it. The demo trader shows the same line.
 python -m ga_digits.demo_trade --pick random    # a random "a 0" genome each batch
 python -m ga_digits.demo_trade --pick switch    # keep the genome after a right call, change after a wrong one
 python -m ga_digits.demo_trade --pick W5        # only genome W5 (any "a 0" genome: W2, W4 to W9)
+python -m ga_digits.demo_trade --pick lead      # the locked 0s rule: GO when zero_rate_k4 >= 0.105
+python -m ga_digits.demo_trade --pick vote      # GO when (genomes GO "a 0") - (genomes GO "no 0") >= --min-vote (1)
+python -m ga_digits.demo_trade --pick lead+vote # GO only when both say GO
 ```
+
+Back-to-back failures: a traded batch fails when it has no 0. Each batch note shows how many
+failed batches in a row there have been, and the end of the session lists how many runs of 1, 2,
+3... failures happened next to what chance gives for the session's own failure rate.
 
 It runs the live monitor and, for each batch, gives one genome the seat. If that genome says GO,
 a 1-tick DIGITMATCH 0 contract is bought at every 4 in the batch, so each stored digit is one

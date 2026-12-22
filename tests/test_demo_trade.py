@@ -108,3 +108,52 @@ def test_load_env_reads_dotenv_without_overriding(tmp_path, monkeypatch):
     import os
     assert os.environ["DEMO_A"] == "one" and os.environ["DEMO_B"] == "two" and os.environ["DEMO_C"] == "kept"
     monkeypatch.delenv("DEMO_A"); monkeypatch.delenv("DEMO_B")
+
+
+LEAD = {"feature": "zero_rate_k4", "threshold": 0.105}
+VOTERS = [{"name": "W1", "bet": "no 0"}, {"name": "W2", "bet": "a 0"}, {"name": "W4", "bet": "a 0"}]
+
+
+def rule_trader(pick, min_vote=1):
+    return Trader(VOTERS, pick, 0.40, 1.125, 5.0, 20.0, rng=random.Random(1), lead=LEAD, min_vote=min_vote)
+
+
+def test_lead_pick_follows_the_locked_threshold():
+    t = rule_trader("lead")
+    assert t.open_batch(0, {}, {"zero_rate_k4": "0.1167"}) == ("LEAD", "GO")
+    assert t.open_batch(1, {}, {"zero_rate_k4": "0.0833"}) == ("LEAD", "HOLD")
+    assert t.open_batch(2, {}, None) == ("LEAD", "HOLD")      # warm-up: no features, no trade
+
+
+def test_vote_counts_a0_minus_no0():
+    calls = {"W1": ("GO", "no 0"), "W2": ("GO", "a 0"), "W4": ("GO", "a 0")}
+    assert Trader.net_vote(calls) == 1
+    assert rule_trader("vote").open_batch(0, calls)[1] == "GO"
+    assert rule_trader("vote", min_vote=2).open_batch(0, calls)[1] == "HOLD"
+    calls["W4"] = ("HOLD", "a 0")
+    assert rule_trader("vote").open_batch(0, calls)[1] == "HOLD"   # net 0
+
+
+def test_lead_plus_vote_needs_both():
+    t = rule_trader("lead+vote")
+    yes = {"W2": ("GO", "a 0")}
+    assert t.open_batch(0, yes, {"zero_rate_k4": "0.12"})[1] == "GO"
+    assert t.open_batch(1, yes, {"zero_rate_k4": "0.05"})[1] == "HOLD"
+    assert t.open_batch(2, {}, {"zero_rate_k4": "0.12"})[1] == "HOLD"
+
+
+def test_lead_pick_needs_the_locked_rule():
+    with pytest.raises(ValueError):
+        Trader(VOTERS, "lead", 0.40, 1.125, 5.0, 20.0)
+
+
+def test_back_to_back_failures_are_counted():
+    t = rule_trader("lead")
+    pattern = [NO_ZERO, NO_ZERO, ONE_ZERO, NO_ZERO, ONE_ZERO, NO_ZERO, NO_ZERO, NO_ZERO]
+    for i, digits in enumerate(pattern):
+        t.open_batch(i, {}, {"zero_rate_k4": "0.2"}); t.bought(i)
+        note = t.close_batch(i, digits)
+    assert "3 failed batch(es) in a row" in note
+    assert t.runs == [2, 1] and t.fail_run == 3 and t.traded == 8 and t.failed == 6
+    report = "\n".join(t.streak_report())
+    assert "longest run of failures: 3" in report and "runs of 2+ failures in a row: 2" in report

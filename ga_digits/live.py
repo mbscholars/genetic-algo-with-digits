@@ -127,6 +127,7 @@ class LiveMonitor:
         self.rules, self.log = rules, log
         self.window, self.max_k, self.base = window, max_k, base
         self.pending = {}                       # trigger epoch -> {genome: (decision, bet)}
+        self.rows = {}                          # trigger epoch -> feature row the calls used
         self.tallies = defaultdict(Tally)
         self.batches = self.batches_with_zero = 0
         self.unsaved = []                       # live ticks not yet in a snapshot
@@ -179,6 +180,7 @@ class LiveMonitor:
             if decision == "GO":
                 words.append(f"{rule['name']} GO {rule['bet']}")
         self.pending[trigger_epoch] = calls
+        self.rows[trigger_epoch] = row
         return [f"{self.clock(trigger_epoch)}  calls for batch {batch_id}: "
                 + (", ".join(words) if words else "all HOLD")]
 
@@ -192,6 +194,7 @@ class LiveMonitor:
         self.batches += 1
         self.batches_with_zero += 1 - y
         calls = self.pending.pop(trigger_epoch, None)
+        self.rows.pop(trigger_epoch, None)
         if calls is None:
             return []
         marks = []

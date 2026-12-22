@@ -88,8 +88,9 @@ pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): th
   there and DIGITMATCH 0 needs 14.0% (it pays 7.15x).
 - Holes: the stream is cut wherever ticks are missing (`split_stretches`); batch numbers after a
   hole differ from those in older live logs, so join logs by epoch, not by batch number.
-- Demo trader (`python -m ga_digits.demo_trade --pick random|switch|W5`, Sunday's request): DIGITMATCH 0
-  at every 4 of a batch whose seat genome says GO; stake 0.40, x1.125 after an all-lost batch. Demo
+- Demo trader (`python -m ga_digits.demo_trade --pick random|switch|W5|lead|vote|lead+vote`, Sunday's request):
+  DIGITMATCH 0 at every 4 of a batch whose seat says GO (lead = locked 0s rule, vote = net genome vote
+  >= `--min-vote`); counts failed batches (no 0) in a row against chance; stake 0.40, x1.125 after an all-lost batch. Demo
   account only (token from `DERIV_DEMO_TOKEN` in `.env`, kept out of git); Claude never handles the token or runs it.
 - Threshold ranges per feature: derive from the training rows (e.g. 1st to 99th percentile).
 - Population 100; up to 200 generations, stop after 30 with no validation improvement;
