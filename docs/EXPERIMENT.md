@@ -465,6 +465,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 40. `feat(demo): read the Deriv token and app id from .env`: `.env` added to `.gitignore`. 107 tests in total.
 41. `fix(demo): show Deriv's reason when it refuses a request`.
 42. `feat(demo): let --pick name one genome`: `--pick W5` (or w5, 5) trades only that genome; "no 0" genomes are refused with the reason. 109 tests in total.
+43. `feat(live): show each tick on one line that updates in place`: `StatusLine` in `live.py`, used by the live monitor and the demo trader; checked on 21 live ticks. 112 tests in total.
 
 ## Findings
 

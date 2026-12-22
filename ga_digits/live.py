@@ -23,6 +23,8 @@ import argparse
 import asyncio
 import csv
 import json
+import shutil
+import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -32,7 +34,7 @@ from websockets.exceptions import ConnectionClosed
 
 from .combine import call
 from .config import BARRIER_DIGIT, BATCH_SIZE, DATA_DIR, DERIV_WS_URL, MAX_K, RAW_DIR, RAW_WINDOW, SYMBOL
-from .digits import last_digit
+from .digits import format_quote, last_digit
 from .filter import barrier_filter, batch_label
 from .samples import build_samples
 from .scoring import BASE_RATE
@@ -46,6 +48,50 @@ LOG_FIELDS = ["kind", "utc", "trigger_epoch", "batch_id", "genome", "decision", 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class StatusLine:
+    """One console line rewritten in place on every tick. Silent when output is not a terminal."""
+
+    def __init__(self, out=None):
+        self.out = out
+        self.shown = 0                          # characters now on the line
+
+    def show(self, text: str):
+        out = self.out or sys.stdout
+        if not out.isatty():
+            return
+        text = text[:shutil.get_terminal_size().columns - 1]   # a wrapped line cannot be rewritten
+        out.write("\r" + text.ljust(self.shown))
+        out.flush()
+        self.shown = len(text)
+
+    def clear(self):
+        if self.shown:
+            out = self.out or sys.stdout
+            out.write("\r" + " " * self.shown + "\r")
+            out.flush()
+            self.shown = 0
+
+
+STATUS = StatusLine()
+
+
+def say(text: str = ""):
+    """Print a normal line above the tick line."""
+    STATUS.clear()
+    print(text, flush=True)
+
+
+def tick_text(monitor, price, pip_size: int) -> str:
+    """The tick line: time, price, last digit, and how full the current batch is."""
+    filled = len(monitor.stored) % BATCH_SIZE
+    digit = monitor.digits[-1]
+    text = (f"{monitor.clock(monitor.epochs[-1])}  {format_quote(price, pip_size)}  digit {digit}  "
+            f"batch {len(monitor.stored) // BATCH_SIZE}: {filled}/{BATCH_SIZE}")
+    if filled:
+        text += " [" + "".join(map(str, monitor.stored[-filled:])) + "]"
+    return text + ("  next digit is stored" if digit == BARRIER_DIGIT else "")
 
 
 class Tally:
@@ -266,7 +312,7 @@ def save_snapshot(monitor):
     from .raw import write_snapshot
     rows = monitor.take_snapshot_rows()
     if len(rows) > 1:
-        print(f"Saved live ticks to {write_snapshot(rows, RAW_DIR).name}", flush=True)
+        say(f"Saved live ticks to {write_snapshot(rows, RAW_DIR).name}")
 
 
 async def stream(monitor, stop_at: float):
@@ -276,7 +322,7 @@ async def stream(monitor, stop_at: float):
         backlog = []
         # the reply to a subscription is itself the first tick, so do not wait for a separate reply
         await ws.send(json.dumps({"ticks": SYMBOL, "subscribe": 1, "req_id": req_id}))
-        print("Connected; listening to live ticks. Ctrl+C to stop.\n", flush=True)
+        say("Connected; listening to live ticks. Ctrl+C to stop.\n")
         last_ping = time.time()
         while time.time() < stop_at:
             if time.time() - last_ping > KEEP_ALIVE:
@@ -300,11 +346,12 @@ async def stream(monitor, stop_at: float):
                 lines, n = await fill_gap(ws, monitor, monitor.epochs[-1] + 1, epoch - 1, req_id, backlog)
                 if n >= 5000:
                     raise LookupError("gap too long to fill in one request")
-                print(f"(filled a gap of {n} tick(s))", flush=True)
+                say(f"(filled a gap of {n} tick(s))")
                 for line in lines:
-                    print(line, flush=True)
+                    say(line)
             for line in monitor.add_tick(epoch, price, pip):
-                print(line, flush=True)
+                say(line)
+            STATUS.show(tick_text(monitor, price, pip))
             if len(monitor.unsaved) >= SAVE_EVERY:
                 save_snapshot(monitor)
 
@@ -323,10 +370,10 @@ def main() -> None:
     LIVE_DIR.mkdir(parents=True, exist_ok=True)
     log_path = LIVE_DIR / f"session_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.csv"
     stop_at = time.time() + args.minutes * 60 if args.minutes else float("inf")
-    print(f"Watching {len(rules)} frozen genomes. Research only: calls are recorded, never traded.")
+    say(f"Watching {len(rules)} frozen genomes. Research only: calls are recorded, never traded.")
     for rule in rules:
-        print(f"  {rule['name']}: {describe(rule)}")
-    print(f"Session log: {log_path}\n")
+        say(f"  {rule['name']}: {describe(rule)}")
+    say(f"Session log: {log_path}\n")
     with open(log_path, "x", newline="") as f:
         log = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         log.writeheader()
@@ -347,19 +394,19 @@ def main() -> None:
                 except (OSError, ConnectionError, RuntimeError, ConnectionClosed) as err:
                     if time.time() >= stop_at:
                         break
-                    print(f"Connection problem ({err}); reconnecting in 5 seconds.", flush=True)
+                    say(f"Connection problem ({err}); reconnecting in 5 seconds.")
                     time.sleep(5)
                 except Exception as err:  # e.g. a gap too long to fill: start again from history
-                    print(f"Restarting from saved history ({err}).", flush=True)
+                    say(f"Restarting from saved history ({err}).")
                     save_snapshot(monitor)
                     monitor = None
                     time.sleep(5)
         except KeyboardInterrupt:
-            print("\nStopping.")
+            say("\nStopping.")
         finally:
             if monitor is not None:
                 save_snapshot(monitor)
-    print()
+    say()
     print_report()
 
 

@@ -43,7 +43,8 @@ from websockets.exceptions import ConnectionClosed
 from .combine import call
 from .config import BARRIER_DIGIT, BATCH_SIZE, DATA_DIR, ROOT, SYMBOL
 from .filter import batch_label
-from .live import KEEP_ALIVE, LiveMonitor, fill_gap, load_history, save_snapshot, utc_now
+from .live import (KEEP_ALIVE, STATUS, LiveMonitor, fill_gap, load_history, save_snapshot, say, tick_text,
+                   utc_now)
 from .scoring import BASE_RATE
 from .watchlist import WATCHLIST_JSON, describe
 
@@ -208,7 +209,7 @@ async def run(monitor, trader, log, currency, token, app_id, stop_at):
     async with websockets.connect(url, ping_interval=20, max_size=2 ** 24) as ws:
         backlog = []
         await ws.send(json.dumps({"ticks": SYMBOL, "subscribe": 1, "req_id": req_id}))
-        print("Connected to the DEMO account; listening to live ticks. Ctrl+C to stop.\n", flush=True)
+        say("Connected to the DEMO account; listening to live ticks. Ctrl+C to stop.\n")
         last_ping = time.time()
         while time.time() < stop_at:
             if time.time() - last_ping > KEEP_ALIVE:
@@ -228,7 +229,7 @@ async def run(monitor, trader, log, currency, token, app_id, stop_at):
                     log.writerow({"kind": "rejected", "utc": utc_now(), "batch_id": batch_id,
                                   "genome": genome, "stake": stake, "tick_epoch": epoch,
                                   "note": message["error"].get("message")})
-                    print(f"     buy rejected: {message['error'].get('message')}", flush=True)
+                    say(f"     buy rejected: {message['error'].get('message')}")
                     continue
                 buy = message["buy"]
                 contracts[buy["contract_id"]] = (batch_id, genome, stake, epoch)
@@ -238,7 +239,7 @@ async def run(monitor, trader, log, currency, token, app_id, stop_at):
                 continue
             if kind == "proposal_open_contract":
                 if "error" in message:
-                    print(f"     contract update failed: {message['error'].get('message')}", flush=True)
+                    say(f"     contract update failed: {message['error'].get('message')}")
                     continue
                 poc = message.get("proposal_open_contract") or {}
                 if not poc.get("is_sold") or poc.get("contract_id") not in contracts:
@@ -251,10 +252,10 @@ async def run(monitor, trader, log, currency, token, app_id, stop_at):
                               "buy_price": poc.get("buy_price"), "payout": poc.get("payout"),
                               "status": poc.get("status"), "profit": profit,
                               "exit_spot_time": poc.get("exit_spot_time")})
-                print(f"     contract {poc['contract_id']}: {poc.get('status')} {profit:+.2f} "
-                      f"(session {trader.profit:+.2f} {currency})", flush=True)
+                say(f"     contract {poc['contract_id']}: {poc.get('status')} {profit:+.2f} "
+                      f"(session {trader.profit:+.2f} {currency})")
                 if trader.stopped:
-                    print(f"TRADING STOPPED: {trader.stopped}. Still watching.", flush=True)
+                    say(f"TRADING STOPPED: {trader.stopped}. Still watching.")
                 continue
             if "error" in message:
                 raise RuntimeError(message["error"].get("message"))
@@ -267,9 +268,9 @@ async def run(monitor, trader, log, currency, token, app_id, stop_at):
                 lines, n = await fill_gap(ws, monitor, monitor.epochs[-1] + 1, epoch - 1, req_id, backlog)
                 if n >= 5000:
                     raise LookupError("gap too long to fill in one request")
-                print(f"(filled a gap of {n} tick(s); no trades on filled ticks)", flush=True)
+                say(f"(filled a gap of {n} tick(s); no trades on filled ticks)")
                 for line in lines:
-                    print(line, flush=True)
+                    say(line)
                 trader.active.clear()   # a batch whose 4s were missed is not traded
             stored_before = len(monitor.stored)
             lines = monitor.add_tick(epoch, price, pip)
@@ -303,7 +304,8 @@ async def run(monitor, trader, log, currency, token, app_id, stop_at):
                               "stake": stake, "tick_epoch": epoch,
                               "note": "DIGITMATCH 0, 1 tick, bought at a 4"})
             for line in lines:
-                print(line, flush=True)
+                say(line)
+            STATUS.show(tick_text(monitor, price, pip))
 
 
 def main() -> None:
@@ -333,15 +335,15 @@ def main() -> None:
     trader = Trader(rules, args.pick, args.stake, args.multiplier, args.max_stake, args.stop_loss,
                     rng=random.Random(args.seed))
     _, currency, balance = demo_socket_url(token, app_id)   # checks the demo account before anything else
-    print(f"DEMO account, {currency}, balance {balance}. Pick: {args.pick}. Stake {args.stake:.2f}, "
+    say(f"DEMO account, {currency}, balance {balance}. Pick: {args.pick}. Stake {args.stake:.2f}, "
           f"x{args.multiplier} after a batch with all trades lost.")
-    print("Genomes that can hold the seat:")
+    say("Genomes that can hold the seat:")
     for rule in rules:
         if rule["name"] in trader.seats:
-            print(f"  {rule['name']}: {describe(rule)}")
+            say(f"  {rule['name']}: {describe(rule)}")
     DEMO_DIR.mkdir(parents=True, exist_ok=True)
     log_path = DEMO_DIR / f"demo_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.csv"
-    print(f"Demo log: {log_path}\n")
+    say(f"Demo log: {log_path}\n")
     stop_at = time.time() + args.minutes * 60 if args.minutes else float("inf")
     with open(log_path, "x", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=DEMO_FIELDS)
@@ -363,20 +365,20 @@ def main() -> None:
                 except (OSError, ConnectionError, RuntimeError, ConnectionClosed) as err:
                     if time.time() >= stop_at:
                         break
-                    print(f"Connection problem ({err}); reconnecting in 5 seconds.", flush=True)
+                    say(f"Connection problem ({err}); reconnecting in 5 seconds.")
                     trader.active.clear()
                     time.sleep(5)
                 except LookupError as err:
-                    print(f"Restarting from saved history ({err}).", flush=True)
+                    say(f"Restarting from saved history ({err}).")
                     save_snapshot(monitor)
                     monitor = None
                     time.sleep(5)
         except KeyboardInterrupt:
-            print("\nStopping.")
+            say("\nStopping.")
         finally:
             if monitor is not None:
                 save_snapshot(monitor)
-    print(f"Session settled profit: {trader.profit:+.2f} {currency} (demo). Log: {log_path}")
+    say(f"Session settled profit: {trader.profit:+.2f} {currency} (demo). Log: {log_path}")
 
 
 if __name__ == "__main__":

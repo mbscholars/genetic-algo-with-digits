@@ -117,3 +117,45 @@ def test_score_logs_joins_calls_and_results(tmp_path):
     scores, batches = score_logs([path])
     tally, always = scores["W1"]
     assert batches == 2 and tally.calls == 1 and tally.hits == 1 and always == 0.5
+
+
+class FakeTerminal:
+    def __init__(self, tty=True):
+        self.text, self.tty = "", tty
+
+    def isatty(self):
+        return self.tty
+
+    def write(self, text):
+        self.text += text
+
+    def flush(self):
+        pass
+
+
+def test_status_line_rewrites_itself_and_wipes_old_text():
+    from ga_digits.live import StatusLine
+    out = FakeTerminal()
+    line = StatusLine(out)
+    line.show("long text")
+    line.show("short")
+    assert out.text == "\rlong text\rshort    "
+    line.clear()
+    assert out.text.endswith("\r     \r") and "\n" not in out.text
+
+
+def test_status_line_is_silent_when_output_is_a_file():
+    from ga_digits.live import StatusLine
+    out = FakeTerminal(tty=False)
+    StatusLine(out).show("text")
+    assert out.text == ""
+
+
+def test_tick_text_shows_price_digit_and_batch_progress():
+    from ga_digits.live import LiveMonitor, tick_text
+    monitor = LiveMonitor([(0, "1.04", 4, 2)], [], None)
+    monitor.add_tick(2, 1.5, 2)
+    text = tick_text(monitor, 1.5, 2)
+    assert "1.50  digit 0  batch 0: 1/15 [0]" in text and "next digit" not in text
+    monitor.add_tick(4, 1.54, 2)
+    assert tick_text(monitor, 1.54, 2).endswith("next digit is stored")

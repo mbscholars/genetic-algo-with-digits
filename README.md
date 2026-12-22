@@ -190,6 +190,10 @@ to 1,000 raw ticks and over all past batches), saves live ticks as new raw snaps
 ping every 25 seconds (Deriv drops a silent feed after about 2 minutes), and reconnects on its
 own, making no calls for batches whose call moment fell in a gap. Research only: it never trades.
 
+In a terminal, the bottom line updates in place on every tick (about every 2 seconds): time (UTC),
+price, last digit, and the stored digits of the current batch so far. Calls and results print
+above it. The demo trader shows the same line.
+
 ### Demo trader (virtual money only)
 
 ```
