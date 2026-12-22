@@ -1,0 +1,13 @@
+{
+  "locked_utc": "2026-12-22T12:23:17Z",
+  "claim": "a batch has a 0 more often when 0s were common in the 4 batches before it",
+  "feature": "zero_rate_k4",
+  "threshold": 0.105,
+  "count_batches_starting_after_epoch": 1797941802,
+  "batches_needed": 450,
+  "pass_if_p_below": 0.05,
+  "test": "Fisher exact test, one-sided, on the first 450 new batches, once",
+  "break_even_zero_share": 0.1399,
+  "found_on": "739 samples to 2026-12-22 12:16 UTC: 266/307 (86.6%) had a 0 when common, 331/432 (76.6%) when scarce",
+  "note": "Never edit. Lock a new file to test another rule."
+}

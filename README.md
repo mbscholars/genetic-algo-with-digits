@@ -173,6 +173,18 @@ The last command scores each frozen genome only on batches that started after th
 shows its precision (how often its GO calls were right) next to chance and next to always making
 the same bet on those batches.
 
+### Locked lead: 0s follow 0s
+
+```
+python -m ga_digits.fetch && python -m ga_digits.filter && python -m ga_digits.samples
+python -m ga_digits.lead
+```
+
+One rule, written down in `data/lead_zeros.json` before any new batch was scored: a batch has a 0
+more often when 0s were common in the 4 batches before it (7 or more in the last 60 stored digits).
+It is judged once, on the first 450 batches after 22 December 2026 12:16 UTC. Before that the report
+shows progress only. The file is never edited; another rule gets a new file.
+
 ### Live monitor
 
 ```

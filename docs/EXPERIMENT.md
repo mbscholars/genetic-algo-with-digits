@@ -469,6 +469,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 44. `fix(data): stop joining ticks across holes`: the stream is cut wherever ticks are missing, and storing, batches and features start fresh after each hole; older stretches are now used, not skipped; the live programs no longer carry on after a long sleep with only the newest 5,000 ticks. 116 tests in total.
 45. `chore(data): add tick snapshots up to 22 December 12:16 UTC`: 115,524 ticks in 4 stretches; 3 holes on 21 December cannot be recovered.
 46. `docs: record the retraining on 739 samples`.
+47. `feat(lead): lock the "0s follow 0s" rule for a test on new batches`: `data/lead_zeros.json` (write-once) and `lead.py`. Rule: 0s are common when `zero_rate_k4` >= 0.105 (7 or more 0s in the last 60 stored digits). Judged once, on the first 450 batches starting after 2026-12-22 12:16:42 UTC, by a one-sided Fisher exact test, pass below 5%. By simulation the test passes 84% of the time if the gap is as big as found (87% vs 77%), 48% if it is 84% vs 77.5%, and 4% if there is none. 122 tests in total.
 
 ## Findings
 

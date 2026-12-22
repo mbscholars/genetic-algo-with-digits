@@ -37,7 +37,7 @@ design doc (https://claude.ai/artifact/Sr6QdZ4pk5FfzCwYdHwkGX); the repo copy is
 | --- | --- | --- |
 | 1 Data input and filtering | `stage-1-data-input` | Built and tested. First real fetch run on Sunday's PC (2026-12-20): Deriv's public endpoint keeps only about 24 hours, so 43,326 ticks, not 300,000. Run `python -m ga_digits.fetch` at least once every 24 hours (about 7 days to 300,000 ticks); each run adds a snapshot to `data/raw` |
 | 2 Features | `stage-2-features` | Built and tested (32 tests). Latest real run: 289 samples (58 test rows) from 2 snapshots, too few for stage 3 |
-| 3 Genetic algorithm | `stage-3-ga` | Built and tested (116 tests): experiments A, B, C (GO/HOLD), D (combined vote) and E (rules that take turns), plus `--walk-forward`. Run `python -m ga_digits.ga` after samples. On 739 samples (2026-12-22): no edge confirmed; one lead, 0s follow 0s (see Findings) |
+| 3 Genetic algorithm | `stage-3-ga` | Built and tested (122 tests): experiments A, B, C (GO/HOLD), D (combined vote) and E (rules that take turns), plus `--walk-forward`. Run `python -m ga_digits.ga` after samples. On 739 samples (2026-12-22): no edge confirmed; one lead, 0s follow 0s (see Findings) |
 
 ## Open decisions from stage 2
 Look-alike features on test data (correlation > 0.9): `gap_last0` ~ `dry_streak` (0.92);
@@ -81,7 +81,9 @@ pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): th
 - Live monitor (`python -m ga_digits.live`, Sunday's request): calls each batch at the 4 that
   opens it, logs calls before results in `data/live/session_*.csv` (append-only, one per
   session), `--report` totals them. Needs a ping every 25 s or Deriv drops the feed. Research only.
-- Lead to test on new batches only (after 2026-12-22 12:16 UTC): a batch has a 0 more often when
+- Locked lead (`python -m ga_digits.lead`, locked 2026-12-22 at Sunday's request in
+  `data/lead_zeros.json`, never edit): judged once, on the first 450 batches after 12:16:42 UTC that
+  day. No verdict before that; record it in Findings when it comes. A batch has a 0 more often when
   `zero_rate_k4` >= 0.105 (86.6% vs 76.6% on 739 samples). Even if real, 0s are 10.7% of digits
   there and DIGITMATCH 0 needs 14.0% (it pays 7.15x).
 - Holes: the stream is cut wherever ticks are missing (`split_stretches`); batch numbers after a
