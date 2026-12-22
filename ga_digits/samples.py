@@ -25,6 +25,7 @@ from .features import (
     window_share, z_score, zero_rate_last_k,
 )
 from .filter import batch_label, make_batches
+from .raw import split_stretches
 
 
 def alpha_name(alpha):
@@ -79,6 +80,22 @@ def build_samples(raw_digits, stored_ticks, stored, window=RAW_WINDOW, max_k=MAX
     return samples
 
 
+def build_all_samples(stretches):
+    """Samples of every unbroken stretch, in time order, numbered like the batches file.
+
+    Each stretch has its own warm-up, so no feature looks back across a hole.
+    """
+    samples, first_batch = [], 0
+    for n, (raw_digits, stored_ticks, stored) in enumerate(stretches):
+        rows = build_samples(raw_digits, stored_ticks, stored, seed=NOISE_SEED + n)
+        for row in rows:
+            row["batch_id"] += first_batch
+        samples += rows
+        first_batch += len(stored) // BATCH_SIZE
+    assign_splits(samples)
+    return samples
+
+
 def assign_splits(samples, shares=SPLIT):
     """Label rows train / validation / test in time order."""
     n = len(samples)
@@ -121,11 +138,20 @@ def look_alikes(samples, threshold=0.9):
 
 
 def read_inputs(ticks_path: Path, stored_path: Path):
+    """[(raw_digits, stored_ticks, stored)] for each unbroken stretch, tick positions within it."""
     with ticks_path.open(newline="") as f:
-        raw_digits = [int(r["last_digit"]) for r in csv.DictReader(f)]
+        stretches = split_stretches([(int(r["epoch"]), int(r["last_digit"])) for r in csv.DictReader(f)])
+    inputs, offsets, offset = [], [], 0
+    for rows in stretches:
+        inputs.append(([digit for _, digit in rows], [], []))
+        offsets.append(offset)
+        offset += len(rows)
     with stored_path.open(newline="") as f:
-        rows = [(int(r["tick_index"]), int(r["digit"])) for r in csv.DictReader(f)]
-    return raw_digits, [t for t, _ in rows], [d for _, d in rows]
+        for r in csv.DictReader(f):
+            n = int(r["stretch"])
+            inputs[n][1].append(int(r["tick_index"]) - offsets[n])
+            inputs[n][2].append(int(r["digit"]))
+    return inputs
 
 
 def write_samples(samples, path: Path):
@@ -144,7 +170,7 @@ def main():
     parser.add_argument("--out", type=Path, default=SAMPLES_CSV)
     args = parser.parse_args()
 
-    samples = build_samples(*read_inputs(args.ticks, args.stored))
+    samples = build_all_samples(read_inputs(args.ticks, args.stored))
     if not samples:
         raise SystemExit("No samples: not enough data after the warm-up.")
     write_samples(samples, args.out)

@@ -1,7 +1,7 @@
 import pytest
 
 from ga_digits.raw import (load_ticks, merge_snapshots, read_snapshot, snapshot_name,
-                           write_snapshot)
+                           split_stretches, write_snapshot)
 
 
 def test_snapshot_name_uses_utc_time_of_newest_tick():
@@ -28,18 +28,22 @@ def tick(epoch, quote):
 def test_merge_joins_overlapping_snapshots_by_epoch():
     day1 = [tick(10, "1.10"), tick(12, "1.12")]
     day2 = [tick(12, "1.12"), tick(14, "1.14")]
-    rows, used, skipped = merge_snapshots([("day2", day2), ("day1", day1)])
+    rows, used = merge_snapshots([("day2", day2), ("day1", day1)])
     assert [r[0] for r in rows] == [10, 12, 14]
-    assert used == ["day1", "day2"] and skipped == []
+    assert used == ["day1", "day2"]
 
 
-def test_merge_uses_newest_stretch_after_a_hole():
-    old = [tick(10, "1.10"), tick(12, "1.12")]
-    new_a = [tick(7200, "2.00"), tick(7202, "2.02")]
-    new_b = [tick(7202, "2.02"), tick(7204, "2.04")]
-    rows, used, skipped = merge_snapshots([("old", old), ("new_a", new_a), ("new_b", new_b)])
-    assert [r[0] for r in rows] == [7200, 7202, 7204]
-    assert used == ["new_a", "new_b"] and skipped == ["old"]
+def test_stream_is_cut_at_a_hole_even_inside_one_snapshot():
+    with_hole = [tick(10, "1.10"), tick(12, "1.12"), tick(7200, "2.00"), tick(7202, "2.02")]
+    rows, _ = merge_snapshots([("a", with_hole)])
+    assert [[r[0] for r in s] for s in split_stretches(rows)] == [[10, 12], [7200, 7202]]
+
+
+def test_a_later_snapshot_fills_a_hole():
+    with_hole = [tick(10, "1.10"), tick(16, "1.16")]
+    filler = [tick(12, "1.12"), tick(14, "1.14")]
+    rows, _ = merge_snapshots([("a", with_hole), ("b", filler)])
+    assert len(split_stretches(rows)) == 1
 
 
 def test_merge_stops_when_snapshots_disagree():
@@ -50,8 +54,8 @@ def test_merge_stops_when_snapshots_disagree():
 def test_load_ticks_reads_every_snapshot(tmp_path):
     write_snapshot([(10, 1.1, 2), (12, 1.12, 2)], tmp_path)
     write_snapshot([(12, 1.12, 2), (14, 1.14, 2)], tmp_path)
-    rows, used, skipped = load_ticks(tmp_path)
-    assert [r[0] for r in rows] == [10, 12, 14] and len(used) == 2 and skipped == []
+    rows, used = load_ticks(tmp_path)
+    assert [r[0] for r in rows] == [10, 12, 14] and len(used) == 2
 
 
 def test_load_ticks_needs_at_least_one_snapshot(tmp_path):

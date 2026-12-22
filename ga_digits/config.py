@@ -8,6 +8,7 @@ DERIV_WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public"
 
 SYMBOL = "R_100"          # Volatility 100 Index
 DEFAULT_PIP_SIZE = 2      # R_100 quotes have 2 decimal places; the API's pip_size overrides this
+TICK_SECONDS = 2          # R_100 ticks arrive every 2 seconds; a longer step means ticks are missing
 HISTORY_PAGE_SIZE = 5000  # most ticks Deriv returns per ticks_history request
 
 BARRIER_DIGIT = 4         # a 4 triggers storage of the digit that follows it

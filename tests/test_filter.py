@@ -1,4 +1,4 @@
-from ga_digits.filter import barrier_filter, batch_label, chi_square_uniform, make_batches
+from ga_digits.filter import barrier_filter, batch_label, chi_square_uniform, dataset1, make_batches
 
 
 def test_design_example():
@@ -29,3 +29,14 @@ def test_label_is_zero_when_zero_present():
 
 def test_chi_square_is_zero_for_perfectly_uniform():
     assert chi_square_uniform(list(range(10)) * 5) == 0
+
+
+def test_nothing_reaches_across_a_hole():
+    # 16 fours in a row store 15 digits: one full batch per stretch
+    def stretch(start, digits):
+        return [(start + 2 * i, "", d, 2) for i, d in enumerate(digits)]
+    first, second = stretch(0, [4] * 16 + [1, 4]), stretch(9000, [0] + [4] * 16)
+    stored, batches, spans, leftover = dataset1([first, second])
+    assert len(batches) == 2 and all(0 not in b for b in batches)   # the 0 after the hole is not stored
+    assert spans == [(2, 30), (9004, 9032)] and leftover == 1
+    assert stored[-1] == (1, 14, 18 + 16, 9032, 4)

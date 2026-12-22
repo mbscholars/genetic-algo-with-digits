@@ -10,6 +10,7 @@ Rules (from the experiment design):
 - A stored 4 is also a barrier, so the digit after it is stored too.
 - Stored digits are cut into 15-digit batches in arrival order. Leftover digits that do
   not fill a batch are dropped.
+- Where ticks are missing the stream is cut, and storing and batching start fresh after the hole.
 - Label of a batch, used when it is the batch being predicted: y = 0 if it contains a 0,
   y = 1 if it does not.
 
@@ -20,11 +21,12 @@ import argparse
 import csv
 import sys
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import (BARRIER_DIGIT, BATCH_SIZE, BATCHES_CSV, MERGED_TICKS_CSV, RAW_DIR,
                      STORED_DIGITS_CSV)
-from .raw import load_ticks, write_stream
+from .raw import load_ticks, split_stretches, write_stream
 
 
 def barrier_filter(digits, barrier: int = BARRIER_DIGIT):
@@ -37,6 +39,31 @@ def make_batches(stored, size: int = BATCH_SIZE):
     full = len(stored) // size
     batches = [stored[i * size:(i + 1) * size] for i in range(full)]
     return batches, len(stored) - full * size
+
+
+def dataset1(stretches):
+    """Filter and cut each unbroken stretch on its own, so nothing reaches across a hole.
+
+    Returns (stored_rows, batches, spans, leftover). stored_rows are (stretch, stored_index,
+    tick_index, epoch, digit), with tick_index counted over the whole stream; spans holds each
+    batch's (start_epoch, end_epoch). Batch numbers run on from one stretch to the next.
+    """
+    stored_rows, batches, spans, leftover, offset = [], [], [], 0, 0
+    for n, rows in enumerate(stretches):
+        digits = [r[2] for r in rows]
+        positions = barrier_filter(digits)
+        stored_rows += [(n, s, offset + i, rows[i][0], digits[i]) for s, i in enumerate(positions)]
+        cut, left = make_batches([digits[i] for i in positions])
+        batches += cut
+        spans += [(rows[positions[b * BATCH_SIZE]][0], rows[positions[(b + 1) * BATCH_SIZE - 1]][0])
+                  for b in range(len(cut))]
+        leftover += left
+        offset += len(rows)
+    return stored_rows, batches, spans, leftover
+
+
+def clock(epoch: int) -> str:
+    return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%d %H:%M")
 
 
 def batch_label(batch) -> int:
@@ -55,17 +82,16 @@ def write_stored(rows, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["stored_index", "tick_index", "epoch", "digit"])
+        writer.writerow(["stretch", "stored_index", "tick_index", "epoch", "digit"])
         writer.writerows(rows)
 
 
-def write_batches(batches, epochs, path: Path) -> None:
+def write_batches(batches, spans, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["batch_id", "start_epoch", "end_epoch", "digits", "zero_count", "y"])
-        for b, batch in enumerate(batches):
-            start, end = epochs[b * BATCH_SIZE], epochs[(b + 1) * BATCH_SIZE - 1]
+        for b, (batch, (start, end)) in enumerate(zip(batches, spans)):
             writer.writerow([b, start, end, "".join(map(str, batch)), batch.count(0), batch_label(batch)])
 
 
@@ -87,24 +113,22 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        rows, used, skipped = load_ticks(args.raw_dir)
+        rows, used = load_ticks(args.raw_dir)
     except (FileNotFoundError, ValueError) as err:
         sys.exit(f"Cannot build the tick stream: {err}")
-    if skipped:
-        print(f"WARNING: a gap in time; skipping {len(skipped)} older snapshot(s) before it: {', '.join(skipped)}")
-    hours = (rows[-1][0] - rows[0][0]) / 3600
-    print(f"Snapshots used: {len(used)} ({used[0]} to {used[-1]}) | {len(rows):,} ticks over {hours:.1f} hours")
+    stretches = split_stretches(rows)
+    print(f"Snapshots used: {len(used)} ({used[0]} to {used[-1]}) | {len(rows):,} ticks in "
+          f"{len(stretches)} unbroken stretch(es)")
+    for before, after in zip(stretches, stretches[1:]):
+        print(f"  hole: {clock(before[-1][0])} to {clock(after[0][0])} UTC "
+              f"({(after[0][0] - before[-1][0]) / 3600:.1f} hours); batches start fresh after it")
     write_stream(rows, args.merged_out)
-    ticks = [(epoch, digit) for epoch, _, digit, _ in rows]
-    raw_digits = [d for _, d in ticks]
-    positions = barrier_filter(raw_digits)
-    stored = [raw_digits[i] for i in positions]
-    stored_rows = [(s, i, ticks[i][0], raw_digits[i]) for s, i in enumerate(positions)]
-    batches, leftover = make_batches(stored)
-    epochs = [ticks[i][0] for i in positions]
+    raw_digits = [r[2] for r in rows]
+    stored_rows, batches, spans, leftover = dataset1(stretches)
+    stored = [r[4] for r in stored_rows]
 
     write_stored(stored_rows, args.stored_out)
-    write_batches(batches, epochs, args.batches_out)
+    write_batches(batches, spans, args.batches_out)
 
     summarise("Raw ticks", raw_digits)
     summarise("Stored digits", stored)

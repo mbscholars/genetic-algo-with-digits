@@ -159,3 +159,25 @@ def test_tick_text_shows_price_digit_and_batch_progress():
     assert "1.50  digit 0  batch 0: 1/15 [0]" in text and "next digit" not in text
     monitor.add_tick(4, 1.54, 2)
     assert tick_text(monitor, 1.54, 2).endswith("next digit is stored")
+
+
+def test_a_gap_too_long_to_fill_adds_nothing():
+    import asyncio
+    import json
+
+    import pytest
+
+    from ga_digits.live import LiveMonitor, fill_gap
+
+    class Feed:
+        async def send(self, text):
+            pass
+
+        async def recv(self):   # Deriv answers a long gap with only its newest ticks
+            return json.dumps({"req_id": 7, "msg_type": "history", "pip_size": 2,
+                               "history": {"times": [9000, 9002], "prices": [1.0, 1.1]}})
+
+    monitor = LiveMonitor([(0, "1.04", 4, 2)], [], None)
+    with pytest.raises(LookupError):
+        asyncio.run(fill_gap(Feed(), monitor, 1, 9002, 7, []))
+    assert monitor.epochs == [0] and not monitor.unsaved

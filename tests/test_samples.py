@@ -34,3 +34,18 @@ def test_features_never_see_the_target_batch():
 def test_warm_up_skips_early_batches():
     samples = build_samples(*make_stream())
     assert samples[0]["batch_id"] >= 4
+
+
+def test_samples_of_stretches_match_each_stretch_alone():
+    from ga_digits.config import BATCH_SIZE
+    from ga_digits.samples import build_all_samples
+    a, b = make_stream(), make_stream()
+    both = build_all_samples([a, b])
+    alone = build_samples(*a)
+    first_batch = len(a[2]) // BATCH_SIZE
+    late = both[len(alone):]
+    assert len(both) == 2 * len(alone)
+    assert [r["batch_id"] - first_batch for r in late] == [r["batch_id"] for r in alone]
+    skip = ("batch_id", "split", "noise")
+    assert [{k: v for k, v in r.items() if k not in skip} for r in late] == \
+           [{k: v for k, v in r.items() if k not in skip} for r in alone]

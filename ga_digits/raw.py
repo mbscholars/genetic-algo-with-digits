@@ -6,14 +6,16 @@ deleted after it is written, and the files in data/raw are kept in git.
 
 Snapshots overlap in time. Merging joins them by epoch and checks two things:
 - Ticks held by more than one snapshot must agree, or the merge stops with an error.
-- The stream must have no hole. A snapshot that starts after everything before it ends would
-  make the barrier filter pair a 4 with a digit that did not really follow it, so only the
-  newest continuous stretch of snapshots is used and the older ones are reported as skipped.
+- Holes, where ticks are missing (the PC slept, or Deriv no longer had them), are found from the
+  epochs, because a hole can also sit inside one snapshot. split_stretches cuts the stream at each
+  hole; every later step treats a stretch on its own, so a 4 is never paired with a digit that did
+  not follow it, and no batch or feature reaches across a hole.
 """
 import csv
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .config import TICK_SECONDS
 from .digits import format_quote, last_digit
 
 SNAPSHOT_PREFIX = "r100_ticks_"
@@ -53,35 +55,36 @@ def list_snapshots(raw_dir: Path):
 
 
 def merge_snapshots(snapshots):
-    """Merge [(name, rows)] into one stream. Returns (rows, used_names, skipped_names).
+    """Merge [(name, rows)] into one stream. Returns (rows, names), oldest first.
 
-    rows are (epoch, quote, last_digit, pip_size), oldest first, from the newest continuous
-    stretch of snapshots. Raises ValueError if two snapshots disagree about the same tick.
+    rows are (epoch, quote, last_digit, pip_size). The stream may contain holes: see
+    split_stretches. Raises ValueError if two snapshots disagree about the same tick.
     """
-    stretches = []  # each: [ticks by epoch, names, newest epoch]
-    seen = {}       # epoch -> (quote, name), across all snapshots, to check agreement
+    ticks, source, names = {}, {}, []
     for name, rows in sorted((s for s in snapshots if s[1]), key=lambda s: s[1][0][0]):
-        for epoch, quote, _, _ in rows:
-            if epoch in seen and seen[epoch][0] != quote:
-                raise ValueError(f"snapshots disagree at epoch {epoch}: {seen[epoch][1]} has "
-                                 f"{seen[epoch][0]}, {name} has {quote}")
-            seen.setdefault(epoch, (quote, name))
-        first, last = rows[0][0], rows[-1][0]
-        if not stretches or first > stretches[-1][2]:  # starts after the stretch ends: a hole
-            stretches.append([{}, [], last])
-        ticks, names, _ = stretches[-1]
-        ticks.update({row[0]: row for row in rows})
         names.append(name)
-        stretches[-1][2] = max(stretches[-1][2], last)
-    if not stretches:
-        return [], [], []
-    ticks, used, _ = stretches[-1]
-    skipped = [name for stretch in stretches[:-1] for name in stretch[1]]
-    return [ticks[epoch] for epoch in sorted(ticks)], used, skipped
+        for row in rows:
+            epoch, quote = row[0], row[1]
+            if epoch in ticks and ticks[epoch][1] != quote:
+                raise ValueError(f"snapshots disagree at epoch {epoch}: {source[epoch]} has "
+                                 f"{ticks[epoch][1]}, {name} has {quote}")
+            if epoch not in ticks:
+                ticks[epoch], source[epoch] = row, name
+    return [ticks[epoch] for epoch in sorted(ticks)], names
+
+
+def split_stretches(rows):
+    """Cut rows (each starting with an epoch, oldest first) wherever ticks are missing."""
+    stretches = []
+    for row in rows:
+        if not stretches or row[0] - stretches[-1][-1][0] > TICK_SECONDS:
+            stretches.append([])
+        stretches[-1].append(row)
+    return stretches
 
 
 def load_ticks(raw_dir: Path):
-    """Read and merge every snapshot in raw_dir. Returns (rows, used_names, skipped_names)."""
+    """Read and merge every snapshot in raw_dir. Returns (rows, names)."""
     paths = list_snapshots(raw_dir)
     if not paths:
         raise FileNotFoundError(f"no {SNAPSHOT_PREFIX}*.csv files in {raw_dir}; run python -m ga_digits.fetch")

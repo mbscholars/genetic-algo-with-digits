@@ -33,7 +33,7 @@ from pathlib import Path
 from websockets.exceptions import ConnectionClosed
 
 from .combine import call
-from .config import BARRIER_DIGIT, BATCH_SIZE, DATA_DIR, DERIV_WS_URL, MAX_K, RAW_DIR, RAW_WINDOW, SYMBOL
+from .config import BARRIER_DIGIT, BATCH_SIZE, DATA_DIR, DERIV_WS_URL, MAX_K, RAW_DIR, RAW_WINDOW, SYMBOL, TICK_SECONDS
 from .digits import format_quote, last_digit
 from .filter import barrier_filter, batch_label
 from .samples import build_samples
@@ -288,6 +288,10 @@ async def fill_gap(ws, monitor, start: int, end: int, req_id: int, backlog: list
     reply = await ask(ws, {"ticks_history": SYMBOL, "start": start, "end": end, "style": "ticks",
                            "count": 5000}, req_id, backlog)
     history, pip = reply["history"], int(reply.get("pip_size", 2))
+    if history["times"] and int(history["times"][0]) > start + TICK_SECONDS:
+        # Deriv sent only the newest part. Adding it would leave a hole in the stream, so stop:
+        # the caller restarts from history, which fetches back to the last saved tick.
+        raise LookupError("gap too long to fill in one request")
     lines = []
     for epoch, price in zip(history["times"], history["prices"]):
         lines += monitor.add_tick(int(epoch), price, pip, live=False)
@@ -295,17 +299,19 @@ async def fill_gap(ws, monitor, start: int, end: int, req_id: int, backlog: list
 
 
 def load_history():
-    """Top up the raw snapshots with a fetch, then load the merged stream."""
+    """Top up the raw snapshots with a fetch, then load the ticks since the newest hole."""
     from .fetch import fetch_ticks
-    from .raw import load_ticks, write_snapshot
-    rows, _, _ = load_ticks(RAW_DIR)
+    from .raw import load_ticks, split_stretches, write_snapshot
+    rows, _ = load_ticks(RAW_DIR)
     fresh = asyncio.run(fetch_ticks(50_000, stop_at=rows[-1][0])) if rows else []
     if fresh and fresh[-1][0] > rows[-1][0]:
         print(f"Topped up history: saved {write_snapshot(fresh, RAW_DIR).name}")
-        rows, _, skipped = load_ticks(RAW_DIR)
-        if skipped:
-            print(f"WARNING: gap in the saved history; using the newest stretch only")
-    return rows
+        rows, _ = load_ticks(RAW_DIR)
+    stretches = split_stretches(rows)
+    if len(stretches) > 1:
+        print(f"The saved ticks have {len(stretches) - 1} hole(s); using the {len(stretches[-1]):,} "
+              f"ticks since the newest one.")
+    return stretches[-1]
 
 
 def save_snapshot(monitor):
