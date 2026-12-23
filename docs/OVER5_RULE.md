@@ -72,6 +72,36 @@ $3,000 to win back $1. Daily targets and stop losses change when trading stops, 
   like a fair random source apart from slightly rarer repeats, which explain only about 0.3 points.
   The day-by-day rates swing from 40.8% to 48.8%, as chance does on a few hundred trades.
 
+## Results so far (paper replay, k = 5)
+
+Every trigger at $1 flat and the confirmed 2.38x payout, from the first tick we have (19 Dec 10:44
+UTC) to 23 Dec 11:04 UTC. Most of these trades are on the data the rule was found on; only those
+after the lock (dashed line, 23 Dec 08:59 UTC) are new. Rebuild the charts and the table after a
+fetch with `python docs/figures/make_over5_figures.py`.
+
+| Day (UTC) | Trades | Won | Win rate | Profit at $1 |
+| --- | --- | --- | --- | --- |
+| 19 Dec (from 10:44) | 167 | 78 | 46.7% | +$18.64 |
+| 20 Dec | 311 | 127 | 40.8% | -$8.74 |
+| 21 Dec (feed gaps 01:00-06:59, 09:00-09:59) | 174 | 82 | 47.1% | +$21.16 |
+| 22 Dec | 326 | 139 | 42.6% | +$4.82 |
+| 23 Dec (to 11:04) | 127 | 61 | 48.0% | +$18.18 |
+| **All** | **1,105** | **487** | **44.07%** | **+$54.06** |
+
+![Profit per day](figures/over5_run5_daily.svg)
+
+![Profit per hour and running total](figures/over5_run5_hourly.svg)
+
+By hour: 53 hours up, 37 down; the worst hour -$8.86 (20 Dec 12:00), the best +$10.42 (21 Dec
+16:00). The running total was below zero only in the first two hours; its deepest fall was about
+-$21 over 20 Dec 12:00-16:59, which held the 13-loss streak. From $100 at $1 the balance never went
+below $92.76.
+
+Staking checked on the same data (paper, from $100):
+- Doubling the stake for a whole hour after a losing hour: ruined on 21 Dec (tripling too).
+- Doubling after a losing hour but stopping that hour once its loss is won back: $228 to $259 here,
+  but ruined in 72% to 81% of runs on random digits. Flat $1 ended at $154 to $158.
+
 ## Where it stands
 
 Each lock counts only trades after it was written and gives its verdicts
