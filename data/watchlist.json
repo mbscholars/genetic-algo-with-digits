@@ -1,0 +1,192 @@
+{
+  "frozen_utc": "2026-12-20T14:35:49Z",
+  "track_batches_starting_after_epoch": 1797775474,
+  "note": "Frozen genomes. Scored only on batches that start after the epoch above. Never edit; freeze a new file to watch other rules.",
+  "rules": [
+    {
+      "bet": "no 0",
+      "combine": "AND",
+      "reversed": false,
+      "conditions": [
+        {
+          "column": "after4_vs_raw",
+          "op": "<=",
+          "threshold": 0.003780408575654752
+        },
+        {
+          "column": "four_rate_raw_W",
+          "op": ">=",
+          "threshold": 0.09750922407033506
+        }
+      ],
+      "name": "W1",
+      "source": "experiment E, seed 10, library rule 13",
+      "found_on": "batches 167-324: 46 calls, right 30.4% vs 20.6% chance, z +1.65 (before any reversal)"
+    },
+    {
+      "bet": "a 0",
+      "combine": "AND",
+      "reversed": false,
+      "conditions": [
+        {
+          "column": "ema_zero_a2",
+          "op": "<=",
+          "threshold": 0.9103947250735628
+        },
+        {
+          "column": "four_rate_raw_W",
+          "op": "<=",
+          "threshold": 0.096199452701146
+        }
+      ],
+      "name": "W2",
+      "source": "experiment E, seed 6, library rule 9",
+      "found_on": "batches 167-324: 48 calls, right 87.5% vs 79.4% chance, z +1.39 (before any reversal)"
+    },
+    {
+      "bet": "no 0",
+      "combine": "OR",
+      "reversed": false,
+      "conditions": [
+        {
+          "column": "zero_streak_b1",
+          "op": ">=",
+          "threshold": 15.962946831195637
+        },
+        {
+          "column": "ema_zero_a1",
+          "op": ">=",
+          "threshold": 0.8836404801718554
+        }
+      ],
+      "name": "W3",
+      "source": "experiment E, seed 10, library rule 14",
+      "found_on": "batches 167-324: 31 calls, right 32.3% vs 20.6% chance, z +1.61 (before any reversal)"
+    },
+    {
+      "bet": "a 0",
+      "combine": "OR",
+      "reversed": true,
+      "conditions": [
+        {
+          "column": "after4_vs_raw",
+          "op": ">=",
+          "threshold": 0.03206667698333467
+        },
+        {
+          "column": "zero_rate_k3",
+          "op": "<=",
+          "threshold": 0.06908158167221048
+        }
+      ],
+      "name": "W4",
+      "source": "experiment E, seed 2, library rule 8",
+      "found_on": "batches 167-324: 79 calls, right 10.1% vs 20.6% chance, z -2.30 (before any reversal)"
+    },
+    {
+      "bet": "a 0",
+      "combine": "OR",
+      "reversed": true,
+      "conditions": [
+        {
+          "column": "zero_rate_k3",
+          "op": "<=",
+          "threshold": 0.06712181085767599
+        }
+      ],
+      "name": "W5",
+      "source": "experiment E, seed 8, library rule 3",
+      "found_on": "batches 167-324: 48 calls, right 8.3% vs 20.6% chance, z -2.10 (before any reversal)"
+    },
+    {
+      "bet": "a 0",
+      "combine": "OR",
+      "reversed": true,
+      "conditions": [
+        {
+          "column": "zero_rate_k3",
+          "op": "<=",
+          "threshold": 0.08747732719341983
+        }
+      ],
+      "name": "W6",
+      "source": "experiment E, seed 10, library rule 11",
+      "found_on": "batches 167-324: 48 calls, right 8.3% vs 20.6% chance, z -2.10 (before any reversal)"
+    },
+    {
+      "bet": "a 0",
+      "combine": "AND",
+      "reversed": true,
+      "conditions": [
+        {
+          "column": "zero_rate_k3",
+          "op": "<=",
+          "threshold": 0.07407747918446687
+        },
+        {
+          "column": "gap_last0",
+          "op": ">=",
+          "threshold": 4.03493238700044
+        }
+      ],
+      "name": "W7",
+      "source": "experiment E, seed 8, library rule 19",
+      "found_on": "batches 167-324: 39 calls, right 7.7% vs 20.6% chance, z -1.99 (before any reversal)"
+    },
+    {
+      "bet": "a 0",
+      "combine": "OR",
+      "reversed": true,
+      "conditions": [
+        {
+          "column": "zero_rate_k2",
+          "op": "<=",
+          "threshold": 0.035490113227120194
+        }
+      ],
+      "name": "W8",
+      "source": "experiment E, seed 8, library rule 18",
+      "found_on": "batches 167-324: 28 calls, right 7.1% vs 20.6% chance, z -1.76 (before any reversal)"
+    },
+    {
+      "bet": "a 0",
+      "combine": "OR",
+      "reversed": true,
+      "conditions": [
+        {
+          "column": "four_rate_raw_W",
+          "op": ">=",
+          "threshold": 0.11950698522440714
+        },
+        {
+          "column": "zero_rate_k2",
+          "op": "<=",
+          "threshold": 0.045647164074722746
+        }
+      ],
+      "name": "W9",
+      "source": "experiment E, seed 10, library rule 17",
+      "found_on": "batches 167-324: 28 calls, right 7.1% vs 20.6% chance, z -1.76 (before any reversal)"
+    },
+    {
+      "bet": "no 0",
+      "combine": "AND",
+      "reversed": true,
+      "conditions": [
+        {
+          "column": "four_rate_raw_W",
+          "op": ">=",
+          "threshold": 0.10033451547229102
+        },
+        {
+          "column": "zero_streak_b1",
+          "op": "<=",
+          "threshold": 6.529420613927756
+        }
+      ],
+      "name": "W10",
+      "source": "experiment E, seed 1, library rule 12",
+      "found_on": "batches 167-324: 28 calls, right 67.9% vs 79.4% chance, z -1.51 (before any reversal)"
+    }
+  ]
+}

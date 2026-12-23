@@ -1,0 +1,30 @@
+{
+ "locked_utc": "2026-12-23T09:05:00Z",
+ "claim": "after 5 collected digits in a row of 0-5 (five Over 5 losses), the next collected digit is 6-9 more often than 40%",
+ "rule": "collected digit = the digit after each 4. When the last 5 collected digits are all 0-5, take one DIGITOVER 5 trade on the next collected digit (it wins on 6, 7, 8 or 9). A longer run gives a trigger at every step. All 6 digits must be in the same unbroken stretch of ticks",
+ "run": 5,
+ "count_trades_after_epoch": 1798016398,
+ "win_rate_if_random": 0.4,
+ "payout": 2.38,
+ "break_even_win_rate": 0.4202,
+ "verdicts": [
+  {
+   "name": "real",
+   "trades_needed": 800,
+   "against": 0.4,
+   "pass_if_p_below": 0.05,
+   "test": "exact binomial test, one-sided (more wins than 40%), on the first 800 new trades, once",
+   "power": "about 80% if the true win rate is 44.5%"
+  },
+  {
+   "name": "profitable",
+   "trades_needed": 2500,
+   "against": 0.4202,
+   "pass_if_p_below": 0.05,
+   "test": "exact binomial test, one-sided (more wins than the 42.02% break-even at the confirmed 2.38x), on the first 2,500 new trades, once",
+   "power": "about 80% if the true win rate is 44.5%"
+  }
+ ],
+ "found_on": "searched on the older 60% of collected digits up to 2026-12-23 07:58:30 UTC (last 5 all 0-5: 44.1% of 597), held on the newer 40% (45.0% of 398); all data to 08:59:58 UTC: 467 of 1,062 (43.97%). One of 17 conditions picked from a search; on random digits such a search leaves up to 8 that seem to hold",
+ "note": "Never edit. Lock a new file to test another rule. Payout 2.38x confirmed on the demo account on 2026-12-23."
+}

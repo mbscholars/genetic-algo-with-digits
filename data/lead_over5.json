@@ -1,0 +1,29 @@
+{
+ "locked_utc": "2026-12-23T08:05:00Z",
+ "claim": "after 3 collected digits in a row of 0-5 (three Over 5 losses), the next collected digit is 6-9 more often than 40%",
+ "rule": "collected digit = the digit after each 4. When the last 3 collected digits are all 0-5, take one DIGITOVER 5 trade on the next collected digit (it wins on 6, 7, 8 or 9). A longer run gives a trigger at every step. All 4 digits must be in the same unbroken stretch of ticks",
+ "count_trades_after_epoch": 1798012710,
+ "win_rate_if_random": 0.4,
+ "payout": 2.45,
+ "break_even_win_rate": 0.4082,
+ "verdicts": [
+  {
+   "name": "real",
+   "trades_needed": 3100,
+   "against": 0.4,
+   "pass_if_p_below": 0.05,
+   "test": "exact binomial test, one-sided (more wins than 40%), on the first 3,100 new trades, once",
+   "power": "about 80% if the true win rate is 42.2% (as found)"
+  },
+  {
+   "name": "profitable",
+   "trades_needed": 7700,
+   "against": 0.4082,
+   "pass_if_p_below": 0.05,
+   "test": "exact binomial test, one-sided (more wins than the 40.82% break-even at 2.45x), on the first 7,700 new trades, once",
+   "power": "about 80% if the true win rate is 42.2%"
+  }
+ ],
+ "found_on": "all collected digits up to 2026-12-23 07:58:30 UTC: 1,347 wins in 3,191 trades (42.21%); by time quarter 40.7%, 42.2%, 42.8%, 43.1%. Picked from a search over 2 contracts, many run lengths and window rules",
+ "note": "Never edit. Lock a new file to test another rule."
+}
