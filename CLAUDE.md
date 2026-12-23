@@ -86,6 +86,10 @@ pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): th
   day. No verdict before that; record it in Findings when it comes. A batch has a 0 more often when
   `zero_rate_k4` >= 0.105 (86.6% vs 76.6% on 739 samples). Even if real, 0s are 10.7% of digits
   there and DIGITMATCH 0 needs 14.0% (it pays 7.15x).
+- Pause genomes (`python -m ga_digits.pause`, Sunday's request 2026-12-23): 10 even/odd genomes with a
+  pause, bred on all data up to 23 Dec 06:13 UTC to avoid 7 right or 7 wrong in a row, frozen in
+  `data/pause_genomes.json` (never edit). Judge them only on later digits. The same design bred to
+  22 Dec 18:06 gave 1 in 125 on new digits (chance 1 in 128).
 - Holes: the stream is cut wherever ticks are missing (`split_stretches`); batch numbers after a
   hole differ from those in older live logs, so join logs by epoch, not by batch number.
 - Demo trader (`python -m ga_digits.demo_trade --pick random|switch|W5|lead|vote|lead+vote`, Sunday's request):

@@ -206,6 +206,17 @@ In a terminal, the bottom line updates in place on every tick (about every 2 sec
 price, last digit, and the stored digits of the current batch so far. Calls and results print
 above it. The demo trader shows the same line.
 
+### Pause genomes: avoiding 7 in a row
+
+```
+python -m ga_digits.pause    # after python -m ga_digits.fetch
+```
+
+`data/pause_genomes.json` (write-once) holds 10 even/odd genomes with a pause, bred on paper on every
+collected digit up to 23 December 06:13 UTC to avoid 7 right or 7 wrong predictions in a row.
+Overfitting was allowed, so they are judged only on digits that arrive later, next to the same genomes
+on random digits. Chance gives a run of 7 about once in 128 predictions; the goal is 1 in 500 or rarer.
+
 ### Demo trader (virtual money only)
 
 ```
