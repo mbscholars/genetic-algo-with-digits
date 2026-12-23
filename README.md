@@ -206,6 +206,18 @@ In a terminal, the bottom line updates in place on every tick (about every 2 sec
 price, last digit, and the stored digits of the current batch so far. Calls and results print
 above it. The demo trader shows the same line.
 
+### Locked lead: Over 5 after 3 losses
+
+```
+python -m ga_digits.over5    # after python -m ga_digits.fetch
+```
+
+The claim in `data/lead_over5.json` (write-once, locked 23 December 07:58 UTC): after 3 collected digits
+in a row of 0-5, the next collected digit is 6-9 more often than 40% (42.2% before the lock). The trade is
+one DIGITOVER 5 (pays 2.45x) at each such moment. Two verdicts, each given once: "real" (above 40%) on
+the first 3,100 new trades (about 3.5 days of ticks), and "profitable" (above the 40.82% break-even) on
+the first 7,700 (about 9 days). Fetch at least once every 24 hours.
+
 ### Locked lead: repeats are rarer (Differs)
 
 ```

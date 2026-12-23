@@ -86,6 +86,10 @@ pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): th
   day. No verdict before that; record it in Findings when it comes. A batch has a 0 more often when
   `zero_rate_k4` >= 0.105 (86.6% vs 76.6% on 739 samples). Even if real, 0s are 10.7% of digits
   there and DIGITMATCH 0 needs 14.0% (it pays 7.15x).
+- Locked Over 5 lead (`python -m ga_digits.over5`, locked 2026-12-23 at Sunday's request in
+  `data/lead_over5.json`, never edit): after 3 collected digits in a row of 0-5, DIGITOVER 5 (2.45x) wins
+  more than 40% (42.2% before the lock, found by a search). Verdict "real" on the first 3,100 trades after
+  07:58:30 UTC that day, "profitable" (above 40.82%) on the first 7,700.
 - Locked Differs lead (`python -m ga_digits.differs`, locked 2026-12-23 at Sunday's request in
   `data/lead_differs.json`, never edit): the digit after a 4 repeats the previous collected digit less
   than 10% of the time (9.35% before the lock). Judged once, on the first 13,000 bets after 07:02:12 UTC
