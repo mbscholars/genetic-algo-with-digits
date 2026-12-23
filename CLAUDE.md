@@ -105,7 +105,8 @@ pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): th
   DIGITMATCH 0 at every 4 of a batch whose seat says GO (lead = locked 0s rule, vote = net genome vote
   >= `--min-vote`); counts failed batches (no 0) in a row against chance; `--pick traderB` runs a frozen
   evolved trader from `data/trader_b.json` (never edit; B3 at $1 by default) in sessions of 100 chances; stake 0.40, x1.125 after an all-lost batch. Demo
-  account only (token from `DERIV_DEMO_TOKEN` in `.env`, kept out of git); Claude never handles the token or runs it.
+  account only; `--pick over5` / `--pick under4` (with `--count`, `--stake`, default $1) just buys 1-tick
+  contracts straight away to show the real payout (token from `DERIV_DEMO_TOKEN` in `.env`, kept out of git); Claude never handles the token or runs it.
 - Threshold ranges per feature: derive from the training rows (e.g. 1st to 99th percentile).
 - Population 100; up to 200 generations, stop after 30 with no validation improvement;
   tournament of 3; crossover 80% (uniform, gene by gene); mutation 10% per gene; elitism 2.

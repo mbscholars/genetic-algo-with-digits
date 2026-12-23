@@ -215,3 +215,50 @@ def test_trader_b_run_stop_loss_and_gap():
     st2.decide(); st2.filled(1.95)
     lines = st2.gap()
     assert st2.pending is None and st2.session == 2 and "ticks missing" in lines[0]
+
+
+def test_quick_over5_buys_and_reports_payout(monkeypatch):
+    """A fake demo socket: one buy, a tick in between, then the settlement."""
+    import asyncio
+    import json as js
+    import sys
+    import types
+
+    from ga_digits import demo_trade
+
+    sent = []
+
+    class FakeWS:
+        def __init__(self):
+            self.queue = []
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def send(self, text):
+            msg = js.loads(text)
+            sent.append(msg)
+            if "buy" in msg:
+                self.queue += [{"msg_type": "buy", "req_id": msg["req_id"],
+                                "buy": {"contract_id": 7, "buy_price": 1.0, "payout": 2.38}},
+                               {"msg_type": "tick", "tick": {"epoch": 1, "quote": 100.04}},
+                               {"msg_type": "proposal_open_contract",
+                                "proposal_open_contract": {"contract_id": 7, "is_sold": 1, "profit": 1.38,
+                                                           "status": "won", "exit_tick": 100.07}}]
+
+        async def recv(self):
+            return js.dumps(self.queue.pop(0))
+
+    monkeypatch.setattr(demo_trade, "demo_socket_url", lambda t, a: ("wss://x/ws/demo", "USD", 10000))
+    monkeypatch.setitem(sys.modules, "websockets", types.SimpleNamespace(connect=lambda *a, **k: FakeWS()))
+    rows = []
+    log = types.SimpleNamespace(writerow=rows.append)
+    out = asyncio.run(demo_trade.run_quick("over5", 1.0, 1, "USD", "tok", None, log))
+    assert out == [(1.0, 2.38, 1.38)]
+    params = sent[0]["parameters"]
+    assert (params["contract_type"], params["barrier"], params["duration"]) == ("DIGITOVER", "5", 1)
+    assert [r["kind"] for r in rows] == ["order", "filled", "settled"]
+    assert rows[-1]["note"] == "exit digit 7"

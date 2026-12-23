@@ -10,6 +10,8 @@ Virtual money only. The script lists your Deriv accounts, uses the one whose acc
     python -m ga_digits.demo_trade --pick W5       # one genome only (W5, w5 or 5 all work)
     python -m ga_digits.demo_trade --pick lead+vote --min-vote 1
     python -m ga_digits.demo_trade --pick traderB  # evolved trader B3 at $1 (see below)
+    python -m ga_digits.demo_trade --pick over5    # one DIGITOVER 5 at $1 right now, to see the payout
+    python -m ga_digits.demo_trade --pick under4 --count 3 --stake 2
 
 How it trades. At the 4 that opens a batch, the frozen genomes make their calls (exactly as the
 live monitor does). One genome is chosen to hold the seat for that batch:
@@ -43,6 +45,11 @@ rest of the session at its take-profit or stop-loss, then starts a new session a
 chance. Decisions use the digit after the 4 (Deriv settled every earlier demo contract on that
 tick); money uses Deriv's own settlement, and any disagreement is printed and logged. Paper
 check before freezing: on random digits every trader B genome loses money on average.
+
+--pick over5 / --pick under4 is a quick check with no conditions: it buys --count (1) one-tick
+DIGITOVER 5 or DIGITUNDER 4 contracts straight away, one after another, at --stake ($1 here),
+and prints what Deriv charged, what it pays, the payout as a multiple of the stake, the win rate
+that payout needs to break even, the exit digit and the result.
 
 Every order, fill and settlement is written to data/demo/demo_<UTC>.csv. Each settlement also
 records Deriv's exit-tick time next to the stored digit's tick, so you can check that a contract
@@ -227,6 +234,67 @@ class SessionTrader:
         return lines
 DEMO_FIELDS = ["kind", "utc", "batch_id", "genome", "decision", "stake", "tick_epoch", "contract_id",
                "buy_price", "payout", "status", "profit", "exit_spot_time", "note"]
+
+
+QUICK = {"over5": ("DIGITOVER", "5", "Over 5"), "under4": ("DIGITUNDER", "4", "Under 4")}
+
+
+async def run_quick(pick, stake, count, currency, token, app_id, log):
+    """Buy `count` one-tick contracts of one kind straight away; return [(buy_price, payout, profit)]."""
+    import websockets
+    from .live import ask
+    contract_type, barrier, text = QUICK[pick]
+    url, _, _ = demo_socket_url(token, app_id)
+    params = {"amount": stake, "basis": "stake", "contract_type": contract_type, "barrier": barrier,
+              "currency": currency, "duration": 1, "duration_unit": "t", "underlying_symbol": SYMBOL}
+    results = []
+    async with websockets.connect(url, ping_interval=20, max_size=2 ** 24) as ws:
+        backlog = []
+        for n in range(1, count + 1):
+            log.writerow({"kind": "order", "utc": utc_now(), "batch_id": n, "decision": text, "stake": stake})
+            reply = await ask(ws, {"buy": 1, "price": stake, "subscribe": 1, "parameters": params}, n, backlog)
+            buy = reply["buy"]
+            cost, payout = float(buy["buy_price"]), float(buy["payout"])
+            log.writerow({"kind": "filled", "utc": utc_now(), "batch_id": n, "decision": text, "stake": stake,
+                          "contract_id": buy["contract_id"], "buy_price": cost, "payout": payout})
+            say(f"Trade {n}: bought {text} for {cost:.2f} {currency}; pays {payout:.2f} if it wins "
+                f"= {payout / cost:.3f}x the stake (break-even {cost / payout:.2%} wins)")
+            while True:
+                message = backlog.pop(0) if backlog else json.loads(await asyncio.wait_for(ws.recv(), 30))
+                if "error" in message:
+                    raise RuntimeError(message["error"].get("message"))
+                poc = message.get("proposal_open_contract") or {}
+                if poc.get("contract_id") == buy["contract_id"] and poc.get("is_sold"):
+                    break
+            profit = float(poc.get("profit", 0))
+            exit_tick = poc.get("exit_tick")
+            digit = last_digit(exit_tick, int(poc.get("pip_size", 2))) if exit_tick is not None else "?"
+            log.writerow({"kind": "settled", "utc": utc_now(), "batch_id": n, "decision": text, "stake": stake,
+                          "contract_id": buy["contract_id"], "buy_price": cost, "payout": payout,
+                          "status": poc.get("status"), "profit": profit, "exit_spot_time": poc.get("exit_tick_time"),
+                          "note": f"exit digit {digit}"})
+            say(f"         exit digit {digit}: {'WON' if profit > 0 else 'lost'} {profit:+.2f} {currency}")
+            results.append((cost, payout, profit))
+    return results
+
+
+def main_quick(args, token, app_id) -> None:
+    pick = args.pick.strip().lower()
+    stake = 1.0 if args.stake is None else args.stake
+    _, currency, balance = demo_socket_url(token, app_id)   # checks the demo account before anything else
+    say(f"DEMO account, {currency}, balance {balance}. Quick check: {args.count} x {QUICK[pick][2]}, "
+        f"1 tick, stake {stake:.2f}, no conditions.")
+    DEMO_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = DEMO_DIR / f"demo_{pick}_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.csv"
+    with open(log_path, "x", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=DEMO_FIELDS)
+        writer.writeheader()
+        results = asyncio.run(run_quick(pick, stake, args.count, currency, token, app_id, writer))
+    cost = sum(r[0] for r in results)
+    payout = sum(r[1] for r in results)
+    wins = sum(r[2] > 0 for r in results)
+    say(f"\n{len(results)} trade(s), {wins} won, profit {sum(r[2] for r in results):+.2f} {currency} (demo). "
+        f"Payout {payout / cost:.3f}x the stake, so break-even is {cost / payout:.2%} wins. Log: {log_path}")
 
 
 def load_env(path=ROOT / ".env"):
@@ -672,12 +740,14 @@ def main() -> None:
                         help="random: a random 'a 0' genome each batch; switch: change genome after a wrong call; "
                              "lead: the locked 0s rule; vote: net genome vote; lead+vote: both; "
                              "traderB: the frozen evolved trader (see --genome); "
+                             "over5 / under4: take --count trades straight away to see the payout; "
                              "or a genome name such as W5 to use only that one")
     parser.add_argument("--min-vote", type=int, default=1,
                         help="vote picks: GO when (genomes GO 'a 0') - (genomes GO 'no 0') is at least this")
     parser.add_argument("--genome", default="B3", help="traderB: which frozen genome (B0 to B7; default B3, $1)")
     parser.add_argument("--start-stake", type=float, help="traderB: starting stake, one of 0.5, 1, 2, 5, 10")
-    parser.add_argument("--stake", type=float, default=0.40)
+    parser.add_argument("--stake", type=float, help="stake per trade (default 0.40; over5/under4 1.00)")
+    parser.add_argument("--count", type=int, default=1, help="over5/under4: how many trades to take")
     parser.add_argument("--multiplier", type=float, default=1.125)
     parser.add_argument("--max-stake", type=float, default=5.00, help="stop trading if the stake would pass this")
     parser.add_argument("--stop-loss", type=float, help="stop trading at this loss for the whole run "
@@ -693,6 +763,10 @@ def main() -> None:
     app_id = os.environ.get("DERIV_APP_ID")
     if args.pick.strip().lower() == "traderb":
         return main_trader_b(args, token, app_id)
+    if args.pick.strip().lower() in QUICK:
+        return main_quick(args, token, app_id)
+    if args.stake is None:
+        args.stake = 0.40
     if args.stop_loss is None:
         args.stop_loss = 20.00
     with open(args.watchlist, encoding="utf-8") as f:
