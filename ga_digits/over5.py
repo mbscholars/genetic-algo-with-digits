@@ -1,6 +1,7 @@
 """The locked Over 5 lead: after 3 losses in a row, the next Over 5 trade wins more than 40%.
 
     python -m ga_digits.over5       # after python -m ga_digits.fetch
+    python -m ga_digits.over5 --lead data/lead_over5_run5.json   # the second lock: after 5 losses
 
 Collected digit = the digit after each 4. When the last 3 collected digits are all 0-5 (three
 Over 5 losses), one DIGITOVER 5 trade is taken on the next collected digit; it wins on 6-9.
@@ -10,6 +11,10 @@ written before any of the new trades was scored and never edited. Two verdicts, 
 "real" (more wins than the 40% random digits give) on the first 3,100 new trades, and
 "profitable" (more wins than the 40.82% break-even at 2.45x) on the first 7,700. Before each
 target the report shows progress only.
+
+data/lead_over5_run5.json (locked 23 December 09:00 UTC) is the same trade after 5 losses in a
+row instead of 3 ("run": 5), judged against 40% on 800 trades and against the 42.02% break-even
+of the confirmed 2.38x payout on 2,500. Each file sets its own run length (3 if it does not say).
 """
 import argparse
 import json
@@ -32,15 +37,15 @@ def chance_of_at_least(wins: int, trades: int, p: float) -> float:
     return min(total, 1.0)
 
 
-def new_trades(rows, after_epoch: int):
+def new_trades(rows, after_epoch: int, run: int = RUN):
     """[won?] for each trade settled after after_epoch, oldest first."""
     from .raw import split_stretches
     out = []
     for stretch in split_stretches(rows):
         collected = [(b[0], b[2]) for a, b in zip(stretch, stretch[1:]) if a[2] == BARRIER_DIGIT]
-        for i in range(RUN, len(collected)):
+        for i in range(run, len(collected)):
             epoch, digit = collected[i]
-            if epoch > after_epoch and all(d <= 5 for _, d in collected[i - RUN:i]):
+            if epoch > after_epoch and all(d <= 5 for _, d in collected[i - run:i]):
                 out.append(digit > 5)
     return out
 
@@ -86,7 +91,7 @@ def main() -> None:
     from .raw import load_ticks
     doc = json.loads(args.lead.read_text(encoding="utf-8"))
     rows, _ = load_ticks(RAW_DIR)
-    report(doc, new_trades(rows, doc["count_trades_after_epoch"]))
+    report(doc, new_trades(rows, doc["count_trades_after_epoch"], doc.get("run", RUN)))
 
 
 if __name__ == "__main__":

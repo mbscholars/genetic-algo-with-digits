@@ -89,7 +89,10 @@ pair, `zero_rate_k3` ~ `zero_rate_k4` (0.91). Decided by Sunday (2026-12-20): th
 - Locked Over 5 lead (`python -m ga_digits.over5`, locked 2026-12-23 at Sunday's request in
   `data/lead_over5.json`, never edit): after 3 collected digits in a row of 0-5, DIGITOVER 5 (2.45x) wins
   more than 40% (42.2% before the lock, found by a search). Verdict "real" on the first 3,100 trades after
-  07:58:30 UTC that day, "profitable" (above 40.82%) on the first 7,700.
+  07:58:30 UTC that day, "profitable" (above 40.82%) on the first 7,700. Real payout is 2.38x (break-even 42.02%).
+- Second Over 5 lock (`python -m ga_digits.over5 --lead data/lead_over5_run5.json`, locked 2026-12-23, never
+  edit): the same trade after 5 losses in a row. "Real" (above 40%) on the first 800 trades after 08:59:58 UTC,
+  "profitable" (above 42.02%) on the first 2,500.
 - Locked Differs lead (`python -m ga_digits.differs`, locked 2026-12-23 at Sunday's request in
   `data/lead_differs.json`, never edit): the digit after a 4 repeats the previous collected digit less
   than 10% of the time (9.35% before the lock). Judged once, on the first 13,000 bets after 07:02:12 UTC

@@ -42,6 +42,15 @@ def test_verdicts_only_at_their_targets():
     assert r[0]["verdict"] == "passed" and r[1]["verdict"] is None   # 4 of 4 at 40%: 2.6% by luck
 
 
+def test_run_length_from_the_file():
+    rows = ticks([4, 0, 4, 1, 4, 2, 4, 3, 4, 5, 4, 8])     # collected 0,1,2,3,5,8
+    assert new_trades(rows, 0, run=5) == [True]
+    assert new_trades(rows, 0, run=3) == [False, False, True]
+    doc = json.loads((OVER5_JSON.parent / "lead_over5_run5.json").read_text(encoding="utf-8"))
+    assert doc["run"] == 5 and doc["count_trades_after_epoch"] == 1798016398
+    assert [v["trades_needed"] for v in doc["verdicts"]] == [800, 2500]
+
+
 def test_locked_file():
     doc = json.loads(OVER5_JSON.read_text(encoding="utf-8"))
     assert doc["count_trades_after_epoch"] == 1798012710
