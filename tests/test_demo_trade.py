@@ -247,7 +247,8 @@ def test_quick_over5_buys_and_reports_payout(monkeypatch):
                                {"msg_type": "tick", "tick": {"epoch": 1, "quote": 100.04}},
                                {"msg_type": "proposal_open_contract",
                                 "proposal_open_contract": {"contract_id": 7, "is_sold": 1, "profit": 1.38,
-                                                           "status": "won", "exit_tick": 100.07}}]
+                                                           "status": "won", "exit_spot": "100.07",
+                                                           "exit_spot_time": 3}}]
 
         async def recv(self):
             return js.dumps(self.queue.pop(0))

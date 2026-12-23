@@ -20,6 +20,7 @@ from .config import BARRIER_DIGIT, DATA_DIR, RAW_DIR
 
 OVER5_JSON = DATA_DIR / "lead_over5.json"
 RUN = 3
+REAL_PAYOUT = 2.38   # confirmed on Sunday's demo account, 23 Dec 2026 ($1 pays $2.38)
 
 
 def chance_of_at_least(wins: int, trades: int, p: float) -> float:
@@ -64,6 +65,8 @@ def report(doc, trades):
         wins = sum(trades)
         print(f"  won {wins} of {len(trades)} ({wins / len(trades):.2%}); random 40%, break-even "
               f"{doc['break_even_win_rate']:.2%}; flat $1 trades so far {wins * (doc['payout'] - 1) - (len(trades) - wins):+,.2f}")
+        print(f"  at the real payout {REAL_PAYOUT}x (break-even {1 / REAL_PAYOUT:.2%}): flat $1 trades so far "
+              f"{wins * (REAL_PAYOUT - 1) - (len(trades) - wins):+,.2f}")
     results = judge(doc, trades)
     for r in results:
         if r["verdict"] is None:

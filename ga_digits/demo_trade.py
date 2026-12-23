@@ -267,11 +267,11 @@ async def run_quick(pick, stake, count, currency, token, app_id, log):
                 if poc.get("contract_id") == buy["contract_id"] and poc.get("is_sold"):
                     break
             profit = float(poc.get("profit", 0))
-            exit_tick = poc.get("exit_tick")
-            digit = last_digit(exit_tick, int(poc.get("pip_size", 2))) if exit_tick is not None else "?"
+            exit_tick = poc.get("exit_spot", poc.get("exit_tick"))   # Deriv's options API calls it exit_spot
+            digit = last_digit(float(exit_tick), int(poc.get("pip_size", 2))) if exit_tick is not None else "?"
             log.writerow({"kind": "settled", "utc": utc_now(), "batch_id": n, "decision": text, "stake": stake,
                           "contract_id": buy["contract_id"], "buy_price": cost, "payout": payout,
-                          "status": poc.get("status"), "profit": profit, "exit_spot_time": poc.get("exit_tick_time"),
+                          "status": poc.get("status"), "profit": profit, "exit_spot_time": poc.get("exit_spot_time", poc.get("exit_tick_time")),
                           "note": f"exit digit {digit}"})
             say(f"         exit digit {digit}: {'WON' if profit > 0 else 'lost'} {profit:+.2f} {currency}")
             results.append((cost, payout, profit))
