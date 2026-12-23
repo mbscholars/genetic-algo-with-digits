@@ -20,7 +20,7 @@ from .config import BARRIER_DIGIT, DATA_DIR, RAW_DIR
 
 PAUSE_JSON = DATA_DIR / "pause_genomes.json"
 STREAK = 7
-CHANCE = 2 / 2 ** STREAK      # a new run of 7 (right or wrong) per prediction, roughly
+CHANCE = 1 / 2 ** STREAK      # a new run of 7 (right or wrong) per prediction: 1/2 that it starts, 1/64 that it lasts
 
 
 def run_state(run: int) -> int:
