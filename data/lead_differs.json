@@ -1,0 +1,17 @@
+{
+ "locked_utc": "2026-12-23T07:10:00Z",
+ "claim": "the digit after a 4 repeats the previous collected digit (the digit after the previous 4) less often than 1 in 10",
+ "rule": "at each 4, bet DIGITDIFF with the barrier set to the previous collected digit; the bet wins when the digit after the 4 is different. Both digits must be in the same unbroken stretch of ticks",
+ "count_bets_after_epoch": 1798009332,
+ "bets_needed": 13000,
+ "repeat_rate_if_random": 0.1,
+ "pass_if_p_below": 0.05,
+ "test": "exact binomial test, one-sided (fewer repeats than 10%), on the first 13,000 new bets, once",
+ "power": "about 80% if the true repeat rate is 9.35% (as found); about 55% if it is 9.5%",
+ "break_even_repeat_rate": {
+  "payout 10.87 on 10": 0.08,
+  "payout 11.09 on 10": 0.0983
+ },
+ "found_on": "all collected digits up to 2026-12-23 07:02:12 UTC: 1,400 repeats in 14,976 bets (9.35%)",
+ "note": "Never edit. Lock a new file to test another rule. A pass means repeats are rarer than random; profit also needs the repeat rate below the break-even of the payout actually offered."
+}

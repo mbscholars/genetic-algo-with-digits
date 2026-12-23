@@ -206,6 +206,18 @@ In a terminal, the bottom line updates in place on every tick (about every 2 sec
 price, last digit, and the stored digits of the current batch so far. Calls and results print
 above it. The demo trader shows the same line.
 
+### Locked lead: repeats are rarer (Differs)
+
+```
+python -m ga_digits.differs    # after python -m ga_digits.fetch
+```
+
+The claim in `data/lead_differs.json` (write-once, locked 23 December 07:02 UTC): the digit after a 4
+repeats the previous collected digit less often than 1 in 10 (9.35% on all data before the lock). The
+bet is DIGITDIFF against the previous collected digit at each 4. Judged once, on the first 13,000 new
+bets, by an exact one-sided binomial test against 10% (pass below 5%). That takes about 3 days of
+ticks, so fetch at least once every 24 hours. Until then the report shows progress only.
+
 ### Pause genomes: avoiding 7 in a row
 
 ```
