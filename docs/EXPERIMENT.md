@@ -327,6 +327,11 @@ Frozen: W1 to W3 are the three genomes that beat chance on batches 167 to 295; W
 next furthest from chance either way on batches 167 to 324, reversed where they were reliably
 wrong. W4 to W9 are mostly one idea (after few 0s lately, bet a 0), so they will move together.
 
+### Over 5 leads (added 2026-12-23)
+
+The rule behind the two Over 5 locks, with definitions, a worked example, the money, the risks and
+where it stands, is written out in [OVER5_RULE.md](OVER5_RULE.md).
+
 ### Shared settings
 
 | Setting | Value | Why |
@@ -481,6 +486,7 @@ Each stage lives on its own branch, branched from the previous stage. Commit has
 56. `docs: record the betting-system, twin and Over 5 checks in Findings`: ten Findings rows for paper checks of 23 December that were not yet recorded (random twin, martingale, reverse martingale, compounding, the 7-pattern method, tables, Over 5 / Under 4 at every digit, longest runs, Over 4 / Under 5 switching), one for the close look at "Over 5 after 3 losses", and one for daily targets, stop losses, a $100 start and the demo-log timing check.
 57. `docs: record the Over 6 / Under 3 search and the grid search in Findings`: two Findings rows; no code changes.
 58. `fix(pause): chance of a run of 7 is 1 in 128, not 1 in 64`: `pause.py` printed the expected number of 7-runs on random digits twice too high; plus a Findings row for the 09:36 progress check of all locked tests.
+59. `docs: write out the Over 5 rule in its own file`: `docs/OVER5_RULE.md` (definitions, trigger, trade, example, money, frequency, risk, for and against, verdicts), linked from Design and methodology.
 
 ## Findings
 
